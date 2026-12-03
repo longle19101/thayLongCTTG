@@ -154,7 +154,17 @@
   <div class="panel"><div class="toolbar" style="justify-content:space-between;align-items:center"><h2 id="publicSlotsTitle" style="margin:0">Chọn một ngày trên lịch</h2><div class="actions"><button class="btn secondary" type="button" aria-label="Ngày trước" title="Ngày trước" onclick="publicShiftDay(-1)">‹ Trước</button><button class="btn secondary" type="button" aria-label="Ngày mai" title="Ngày mai" onclick="publicShiftDay(1)">Tiếp ›</button></div></div><div id="publicSlots" class="grid2"><div class="empty" style="grid-column:1/-1">Đang tải khung giờ…</div></div></div>
   <div style="text-align:center;color:#7b849e;font-size:12px;padding:10px">Driving Hours Manager</div>
 </div>
-<div class="modal-back" id="adminLoginModal"><div class="modal" style="max-width:420px"><div class="modal-head"><h2>Đăng nhập ADMIN</h2><button class="close" onclick="closePublicModal('adminLoginModal')">✕</button></div><div class="field"><label>Mật khẩu quản trị</label><input id="adminPasswordInput" type="password" autocomplete="current-password" placeholder="Nhập mật khẩu ADMIN"></div><div class="actions" style="justify-content:flex-end"><button class="btn secondary" onclick="closePublicModal('adminLoginModal')">Hủy</button><button class="btn" onclick="submitAdminLogin()">Đăng nhập</button></div></div></div>
+<div class="modal-back" id="adminLoginModal"><div class="modal" style="max-width:420px"><div class="modal-head"><h2>Đăng nhập ADMIN</h2><button class="close" onclick="closePublicModal('adminLoginModal')">✕</button></div><div class="field"><label>Mật khẩu quản trị</label><input id="adminPasswordInput" type="password" autocomplete="current-password" placeholder="Nhập mật khẩu ADMIN"></div><div style="text-align:right;margin: -4px 0 14px"><button type="button" class="btn secondary" style="padding:6px 10px" onclick="openAdminResetModal()">Quên mật khẩu?</button></div><div class="actions" style="justify-content:flex-end"><button class="btn secondary" onclick="closePublicModal('adminLoginModal')">Hủy</button><button class="btn" onclick="submitAdminLogin()">Đăng nhập</button></div></div></div>
+<div class="modal-back" id="adminResetModal" style="z-index:100001"><div class="modal" style="max-width:440px">
+  <div class="modal-head"><h2>Khôi phục mật khẩu ADMIN</h2><button class="close" onclick="closePublicModal('adminResetModal')">✕</button></div>
+  <p class="sub">Mã xác thực sẽ được gửi đến email khôi phục đã đăng ký.</p>
+  <div class="field"><label>Email khôi phục</label><input id="adminResetEmail" type="email" autocomplete="email" value="long.le19101@gmail.com"></div>
+  <div class="actions"><button class="btn secondary" type="button" onclick="sendAdminResetCode()">Gửi mã OTP</button></div>
+  <div class="field"><label>Mã OTP 6 số</label><input id="adminResetOtp" inputmode="numeric" maxlength="6" placeholder="Nhập mã trong email"></div>
+  <div class="field"><label>Mật khẩu mới (ít nhất 12 ký tự)</label><input id="adminResetNewPassword" type="password" autocomplete="new-password"></div>
+  <div class="field"><label>Nhập lại mật khẩu mới</label><input id="adminResetConfirmPassword" type="password" autocomplete="new-password"></div>
+  <div class="actions" style="justify-content:flex-end"><button class="btn secondary" onclick="closePublicModal('adminResetModal')">Hủy</button><button class="btn" onclick="submitAdminPasswordReset()">Đặt lại mật khẩu</button></div>
+</div></div>
 <div class="modal-back" id="publicNameModal"><div class="modal" style="max-width:420px"><div class="modal-head"><h2>Thông tin đặt xe</h2><button class="close" onclick="closePublicModal('publicNameModal')">✕</button></div><p id="publicChosenText" class="sub"></p><div class="field"><label>Họ và tên học viên</label><input id="publicStudentName" maxlength="100" placeholder="Nhập đầy đủ họ tên"></div><div class="actions" style="justify-content:flex-end"><button class="btn secondary" onclick="closePublicModal('publicNameModal')">Hủy</button><button class="btn" onclick="confirmPublicName()">Tiếp tục</button></div></div></div>
 <div class="modal-back" id="publicConfirmModal"><div class="modal" style="max-width:420px"><div class="modal-head"><h2>Xác nhận đặt xe</h2><button class="close" onclick="closePublicModal('publicConfirmModal')">✕</button></div><p id="publicConfirmText" style="font-weight:650"></p><div class="actions" style="justify-content:flex-end"><button class="btn secondary" onclick="closePublicModal('publicConfirmModal')">Quay lại</button><button class="btn" onclick="submitPublicBooking()">Xác nhận đặt</button></div></div></div>
 <div class="app" style="display:none">
@@ -216,7 +226,15 @@ Trần Văn Bình	2001	0912345678	K01	Cai Lậy	B.01"></textarea></div>
 </div><div id="historySummary" class="sub" style="margin-bottom:12px"></div><div class="bulkbar"><label><input class="session-check" type="checkbox" id="selectAllHistory" onchange="toggleSelectAllHistory(this.checked)"> Chọn tất cả dòng đang hiển thị</label><span id="selectedHistoryCount" class="sub">Đã chọn 0 dòng</span><button class="btn danger" id="bulkDeleteHistoryButton" onclick="deleteSelectedHistory()" disabled>Xóa các dòng đã chọn</button></div><div class="table-wrap"><table><thead><tr><th>Chọn</th><th>Ngày</th><th>Học viên</th><th>Khóa</th><th>Loại giờ</th><th>Thời gian</th><th>Số giờ</th><th>Giáo viên</th><th>Xe</th><th>Ghi chú</th><th>Thao tác</th></tr></thead><tbody id="historyRows"></tbody></table></div></div></section>
     <section id="bookings" class="page hidden"><div class="panel"><div class="toolbar" style="justify-content:space-between"><div class="actions"><button class="btn secondary" onclick="changeBookingMonth(-1)">‹ Tháng trước</button><button class="btn secondary" onclick="goBookingToday()">Hôm nay</button><button class="btn secondary" onclick="changeBookingMonth(1)">Tháng sau ›</button></div><button class="btn" onclick="openDayActions(dateKeyLocal(new Date()))">＋ Thêm lịch / ngày</button></div><h2 id="bookingMonthTitle">Lịch đặt xe</h2><div class="notice">Ngày màu đỏ: thi sát hạch (SH). Ngày màu cam: tốt nghiệp (TN). <span style="color:#087f5b;font-weight:700">■ Xanh: học viên tự đặt qua link</span> · <span style="color:#7048e8;font-weight:700">■ Tím: ADMIN sắp xếp</span>.</div><div id="attendanceReminder"></div><div id="bookingCalendar" class="booking-calendar"></div><div class="panel" style="margin-top:18px"><h2>Lượt đặt xe từ học viên qua link công khai</h2><div class="table-wrap"><table><thead><tr><th>Ngày</th><th>Khung giờ</th><th>Họ tên học viên</th><th>Thời điểm đặt</th></tr></thead><tbody id="publicBookingAdminRows"></tbody></table></div></div></div></section>
     <section id="courses" class="page hidden"><div class="panel"><h2>Thêm / cập nhật khóa học</h2><input type="hidden" id="courseId"><div class="grid2"><div class="field"><label>Mã khóa *</label><input id="courseName" placeholder="VD: C1-K73"><small class="sub">Nhập theo dạng Hạng-Khóa. Ví dụ C1-K73 sẽ ghép học viên hạng C1, khóa K73.</small></div><div class="field"><label>Ngày thi tốt nghiệp</label><input id="courseGraduation" type="date"></div><div class="field"><label>Ngày thi sát hạch</label><input id="courseExam" type="date"></div><div class="field"><label>Ghi chú</label><input id="courseNote"></div></div><div class="toolbar"><button class="btn" onclick="saveCourseUI()">Lưu khóa học</button><button class="btn secondary" onclick="resetCourseForm()">Làm mới</button></div></div><div class="panel"><h2>Danh sách khóa học và lịch thi</h2><div id="courseRows"></div></div></section>
-    <section id="settings" class="page hidden"><div class="panel"><h2>Cài đặt chung</h2><div class="field"><label>Danh sách hạng bằng (phân cách bằng dấu phẩy)</label><input id="classes" placeholder="B, B.01, C1"></div></div><div class="panel"><h2>Bảng giá thuê xe theo thời gian</h2><p class="sub">Mỗi mức giá có ngày bắt đầu áp dụng. Phiên học trước ngày đó tiếp tục dùng mức giá cũ; từ ngày đó trở đi dùng mức giá mới. Mức giá đầu tiên nên có ngày bắt đầu sớm nhất.</p><div id="rentalRateRows"></div><div class="toolbar"><button class="btn secondary" type="button" onclick="addRentalRateRow()">＋ Thêm mốc giá</button><button class="btn" onclick="saveSettings()">Lưu cài đặt</button></div></div><div class="panel"><h2>Dữ liệu</h2><p class="sub">Dữ liệu được lưu trong Google Sheets thuộc Google Drive của tài khoản triển khai ứng dụng.</p><a id="dbLink" target="_blank" rel="noopener">Mở bảng dữ liệu Google Drive ↗</a></div></section>
+    <section id="settings" class="page hidden"><div class="panel"><h2>Cài đặt chung</h2><div class="field"><label>Danh sách hạng bằng (phân cách bằng dấu phẩy)</label><input id="classes" placeholder="B, B.01, C1"></div></div><div class="panel"><h2>Bảng giá thuê xe theo thời gian</h2><p class="sub">Mỗi mức giá có ngày bắt đầu áp dụng. Phiên học trước ngày đó tiếp tục dùng mức giá cũ; từ ngày đó trở đi dùng mức giá mới. Mức giá đầu tiên nên có ngày bắt đầu sớm nhất.</p><div id="rentalRateRows"></div><div class="toolbar"><button class="btn secondary" type="button" onclick="addRentalRateRow()">＋ Thêm mốc giá</button><button class="btn" onclick="saveSettings()">Lưu cài đặt</button></div></div><div class="panel"><h2>Bảo mật tài khoản ADMIN</h2><p class="sub">Đổi mật khẩu định kỳ và giữ email khôi phục luôn có thể truy cập.</p>
+  <div class="grid2">
+    <div class="field"><label>Mật khẩu hiện tại</label><input id="adminCurrentPassword" type="password" autocomplete="current-password"></div>
+    <div class="field"><label>Mật khẩu mới (ít nhất 12 ký tự)</label><input id="adminNewPassword" type="password" autocomplete="new-password"></div>
+    <div class="field"><label>Xác nhận mật khẩu mới</label><input id="adminConfirmNewPassword" type="password" autocomplete="new-password"></div>
+    <div class="field"><label>Email khôi phục</label><input value="long.le19101@gmail.com" type="email" disabled><small class="sub">Email nhận mã khi quên mật khẩu.</small></div>
+  </div>
+  <div class="actions"><button class="btn" type="button" onclick="changeAdminPasswordFromSettings()">Đổi mật khẩu ADMIN</button></div>
+</div><div class="panel"><h2>Dữ liệu</h2><p class="sub">Dữ liệu được lưu trong Google Sheets thuộc Google Drive của tài khoản triển khai ứng dụng.</p><a id="dbLink" target="_blank" rel="noopener">Mở bảng dữ liệu Google Drive ↗</a></div></section>
   </main>
 </div>
 
@@ -546,7 +564,14 @@ function bookingGroupsForDate(key){
  pub.forEach(b=>{const k='public|'+b.startTime+'|'+b.endTime;let g=groups.find(x=>x.key===k);if(!g){g={key:k,source:'public',first:b,students:[]};groups.push(g)}g.students.push({id:'PUB-'+b.id,publicBookingId:String(b.id),source:'public',studentName:b.studentName,studentId:'',startTime:b.startTime,endTime:b.endTime});});
  return groups.sort((a,b)=>String(a.first.startTime).localeCompare(String(b.first.startTime))||String(a.source).localeCompare(String(b.source)));
 }
-function attendanceForBooking(bookingId){return (DB.attendance||[]).find(a=>String(a.bookingId)===String(bookingId))||{status:'Chưa điểm danh',note:''}}
+function attendanceForBooking(bookingId){
+ const booking=(DB.bookings||[]).find(b=>String(b.id)===String(bookingId));
+ if(booking){
+  const hasSession=(DB.sessions||[]).some(s=>String(s.studentId)===String(booking.studentId)&&String(s.date||'').slice(0,10)===String(booking.date||'').slice(0,10));
+  if(hasSession)return {status:'Có mặt',note:'Tự động xác nhận do đã nhập giờ học trong ngày'};
+ }
+ return (DB.attendance||[]).find(a=>String(a.bookingId)===String(bookingId))||{status:'Chưa điểm danh',note:''}
+}
 function bookingIsOverdue(b){const d=String(b.date||'').slice(0,10),t=String(b.endTime||'23:59').slice(0,5);return !!d && (d+'T'+t+':00') <= dateKeyLocal(new Date())+'T'+new Date().toTimeString().slice(0,8)}
 function pendingAttendanceBookings(){return (DB.bookings||[]).filter(b=>bookingIsOverdue(b)&&attendanceForBooking(b.id).status==='Chưa điểm danh')}
 function renderAttendanceReminder(){const el=document.getElementById('attendanceReminder');if(!el)return;const rows=pendingAttendanceBookings();el.innerHTML=rows.length?`<div class="notice" style="border-left:4px solid #f59e0b;background:#fffbeb"><b>⚠ Cần nhắc điểm danh: ${rows.length} học viên</b><div style="margin-top:6px">${rows.map(b=>`${esc(studentName(b.studentId))} · ${fmtDateVN(b.date)} · ${fmtTimeVN(b.startTime)}–${fmtTimeVN(b.endTime)}`).join('<br>')}</div><small>Đây là các lịch đã kết thúc nhưng chưa được xác nhận có mặt/vắng.</small></div>`:''}
@@ -623,7 +648,7 @@ function editBookingGroup(ids){
  const rows=(DB.bookings||[]).filter(b=>ids.includes(String(b.id)));
  if(!rows.length)return;
  const first=rows[0],allIds=rows.map(b=>String(b.id));
- document.getElementById('bookingModalTitle').textContent='Sửa khung giờ · '+rows.length+' học viên';
+ document.getElementById('bookingModalTitle').textContent='Sửa ngày và giờ · '+rows.length+' học viên';
  document.getElementById('bookingId').value=first.id;
  document.getElementById('bookingIds').value=JSON.stringify(allIds);
  document.getElementById('deleteBookingBtn').style.display='inline-block';
@@ -672,10 +697,10 @@ function val(id){return document.getElementById(id).value}
   <div class="field"><label>Tìm học viên</label><input id="bookingStudentSearch" type="search" placeholder="Nhập tên hoặc mã học viên..." oninput="renderBookingStudentOptions()"></div>
   <div class="field"><label>Chọn một hoặc nhiều học viên (cùng khung giờ và xe)</label><div id="bookingStudentList" class="booking-student-list"></div><div class="sub" id="bookingStudentCount">Chưa chọn học viên</div></div>
   <div class="grid2">
-    <div class="field"><label>Ngày thuê xe</label><input id="bookingDate" type="date"></div>
+    <div class="field"><label>Ngày thuê xe (có thể thay đổi)</label><input id="bookingDate" type="date"></div>
     <div class="field"><label>Xe / Số xe</label><input id="bookingVehicle" placeholder="Ví dụ: 51B-12345"></div>
-    <div class="field"><label>Giờ bắt đầu</label><input id="bookingStart" type="time" value="08:00"></div>
-    <div class="field"><label>Giờ kết thúc</label><input id="bookingEnd" type="time" value="11:00"></div>
+    <div class="field"><label>Giờ bắt đầu (có thể thay đổi)</label><input id="bookingStart" type="time" value="08:00"></div>
+    <div class="field"><label>Giờ kết thúc (có thể thay đổi)</label><input id="bookingEnd" type="time" value="11:00"></div>
   </div>
   <div class="field"><label>Ghi chú</label><textarea id="bookingNote" rows="2"></textarea></div>
   <div class="actions"><button type="button" class="btn danger" id="deleteBookingBtn" onclick="removeBooking()" style="display:none">Xóa lịch</button><button type="button" class="btn" onclick="saveBooking()">Lưu lịch đặt xe</button><button type="button" class="btn secondary" onclick="closeModal('bookingModal')">Đóng</button></div>
@@ -712,6 +737,36 @@ function publicToast(msg){alert(msg)}
 function closePublicModal(id){document.getElementById(id).style.display='none'}
 function openAdminLogin(){document.getElementById('adminPasswordInput').value='';document.getElementById('adminLoginModal').style.display='flex'}
 function submitAdminLogin(){const p=document.getElementById('adminPasswordInput').value;if(!p){publicToast('Vui lòng nhập mật khẩu ADMIN.');return}google.script.run.withSuccessHandler(r=>{if(!r||!r.ok||!r.token){publicToast('Đăng nhập chưa tạo được phiên ADMIN. Vui lòng thử lại.');return}ADMIN_TOKEN=r.token;closePublicModal('adminLoginModal');document.getElementById('publicPortal').style.display='none';const app=document.querySelector('.app');app.style.display='flex';app.classList.add('admin-visible');load()}).withFailureHandler(e=>publicToast(e.message||String(e))).loginAdmin(p)}
+
+function openAdminResetModal(){
+ document.getElementById('adminResetEmail').value='long.le19101@gmail.com';
+ document.getElementById('adminResetOtp').value='';
+ document.getElementById('adminResetNewPassword').value='';
+ document.getElementById('adminResetConfirmPassword').value='';
+ closePublicModal('adminLoginModal');openModal('adminResetModal');
+}
+function sendAdminResetCode(){
+ const email=document.getElementById('adminResetEmail').value.trim();
+ if(!email){publicToast('Vui lòng nhập email khôi phục.');return}
+ google.script.run.withSuccessHandler(r=>publicToast(r.message||'Đã gửi mã OTP.'))
+  .withFailureHandler(e=>publicToast(e.message||String(e))).requestAdminPasswordReset(email);
+}
+function submitAdminPasswordReset(){
+ const email=document.getElementById('adminResetEmail').value.trim(),otp=document.getElementById('adminResetOtp').value.trim();
+ const p=document.getElementById('adminResetNewPassword').value,c=document.getElementById('adminResetConfirmPassword').value;
+ if(p.length<12){publicToast('Mật khẩu mới phải có ít nhất 12 ký tự.');return}
+ if(p!==c){publicToast('Hai lần nhập mật khẩu mới không khớp.');return}
+ google.script.run.withSuccessHandler(r=>{publicToast(r.message||'Đã đặt lại mật khẩu.');closePublicModal('adminResetModal');openModal('adminLoginModal');})
+  .withFailureHandler(e=>publicToast(e.message||String(e))).resetAdminPassword(email,otp,p);
+}
+function changeAdminPasswordFromSettings(){
+ const oldp=document.getElementById('adminCurrentPassword').value,newp=document.getElementById('adminNewPassword').value,confirmP=document.getElementById('adminConfirmNewPassword').value;
+ if(newp.length<12){toast('Mật khẩu mới phải có ít nhất 12 ký tự.');return}
+ if(newp!==confirmP){toast('Hai lần nhập mật khẩu mới không khớp.');return}
+ adminRunner.withSuccessHandler(r=>{toast((r&&r.message)||'Đã đổi mật khẩu.');ADMIN_TOKEN=null;setTimeout(()=>adminLogout(),500);})
+  .withFailureHandler(e=>toast(e.message||String(e))).changeAdminPassword(oldp,newp);
+}
+
 function adminLogout(){if(ADMIN_TOKEN)google.script.run.logoutAdmin(ADMIN_TOKEN);ADMIN_TOKEN=null;DB={students:[],sessions:[],settings:{},courses:[],bookings:[],attendance:[],duplicateAcks:[],publicBookings:[]};const app=document.querySelector('.app');app.classList.remove('admin-visible');app.style.display='none';document.getElementById('publicPortal').style.display='block';refreshPublicCalendar()}
 function initPublicPortal(){refreshPublicCalendar();}
 function publicChangeMonth(n){publicMonth.setMonth(publicMonth.getMonth()+n);publicSelectedDate=null;refreshPublicCalendar()}
