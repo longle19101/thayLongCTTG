@@ -600,7 +600,7 @@ function bookingGroupsForDate(key){
  const items=(DB.bookings||[]).filter(b=>String(b.date).slice(0,10)===key).sort((a,b)=>String(a.startTime).localeCompare(String(b.startTime)));
  const groups=[];items.forEach(b=>{const k='admin|'+[b.startTime||'',b.endTime||'',b.vehicle||''].join('|');let g=groups.find(x=>x.key===k);if(!g){g={key:k,source:'admin',first:b,students:[]};groups.push(g)}if(!g.students.some(x=>String(x.studentId)===String(b.studentId)))g.students.push(b)});
  const pub=(DB.publicBookings||[]).filter(b=>String(b.date).slice(0,10)===key).sort((a,b)=>String(a.startTime).localeCompare(String(b.startTime)));
- pub.forEach(b=>{const k='public|'+b.startTime+'|'+b.endTime;let g=groups.find(x=>x.key===k);if(!g){g={key:k,source:'public',first:b,students:[]};groups.push(g)}g.students.push({id:'PUB-'+b.id,publicBookingId:String(b.id),source:'public',studentName:b.studentName,studentId:'',startTime:b.startTime,endTime:b.endTime});});
+ pub.forEach(b=>{const k='public|'+b.startTime+'|'+b.endTime;let g=groups.find(x=>x.key===k);if(!g){g={key:k,source:'public',first:b,students:[]};groups.push(g)}g.students.push({id:'PUB-'+b.id,publicBookingId:String(b.id),source:'public',studentName:b.studentName,studentId:'',course:b.course||'',bookingType:b.bookingType||'regular',startTime:b.startTime,endTime:b.endTime});});
  return groups.sort((a,b)=>String(a.first.startTime).localeCompare(String(b.first.startTime))||String(a.source).localeCompare(String(b.source)));
 }
 function attendanceForBooking(bookingId){
@@ -814,10 +814,14 @@ function publicGoToday(){publicMonth=new Date(new Date().getFullYear(),new Date(
 function publicShiftDay(offset){if(!publicSelectedDate){publicGoToday();return}const d=new Date(publicSelectedDate+'T00:00:00');d.setDate(d.getDate()+offset);const key=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');if(d.getMonth()!==publicMonth.getMonth()||d.getFullYear()!==publicMonth.getFullYear()){publicMonth=new Date(d.getFullYear(),d.getMonth(),1);publicSelectedDate=key;refreshPublicCalendar()}else{selectPublicDate(key)}}
 function refreshPublicCalendar(){const key=publicMonth.getFullYear()+'-'+String(publicMonth.getMonth()+1).padStart(2,'0');const cal=document.getElementById('publicCalendar');if(cal)cal.innerHTML='<div class="empty" style="grid-column:1/-1;padding:28px">Đang tải lịch đặt xe…</div>';const slots=document.getElementById('publicSlots');if(slots)slots.innerHTML='<div class="empty" style="grid-column:1/-1">Đang cập nhật khung giờ…</div>';publicApi('getPublicBookingData',key,data=>renderPublicCalendar(data))}
 function publicCalendarNoteLabel(note){
- const prefix=note.type==='exam'?'THI SH':'THI TN';
+ const prefix=String(note.title|| (note.type==='exam'?'THI SH':'THI TN')).trim();
+ const content=String(note.content||'').trim();
  const courses=Array.isArray(note.courses)?note.courses.filter(Boolean):[];
- const suffix=courses.length?' · '+courses.join(', '):'';
- return prefix+suffix;
+ const parts=[];
+ if(prefix)parts.push(prefix);
+ if(content && content!==prefix)parts.push(content);
+ courses.forEach(c=>{if(!parts.includes(c))parts.push(c)});
+ return parts.join(' · ');
 }
 function renderPublicCalendar(data){
  window.PUBLIC_DATA=data;
