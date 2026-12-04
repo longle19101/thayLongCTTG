@@ -614,7 +614,7 @@ function latestPracticeDate(studentId){
   if(!bookingCourseKey || !studentCourseKeys.includes(bookingCourseKey))return;
   dates.push(String(x.date||'').slice(0,10));
  });
- const upcoming=dates.filter(d=>/^\\d{4}-\\d{2}-\\d{2}$/.test(d)&&d>=today).sort();
+ const upcoming=dates.filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>=today).sort();
  return upcoming.length?upcoming[0]:'';
 }
 function changeBookingMonth(n){bookingMonth=new Date(bookingMonth.getFullYear(),bookingMonth.getMonth()+n,1);renderBookings()}
