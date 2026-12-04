@@ -814,12 +814,15 @@ function publicGoToday(){publicMonth=new Date(new Date().getFullYear(),new Date(
 function publicShiftDay(offset){if(!publicSelectedDate){publicGoToday();return}const d=new Date(publicSelectedDate+'T00:00:00');d.setDate(d.getDate()+offset);const key=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');if(d.getMonth()!==publicMonth.getMonth()||d.getFullYear()!==publicMonth.getFullYear()){publicMonth=new Date(d.getFullYear(),d.getMonth(),1);publicSelectedDate=key;refreshPublicCalendar()}else{selectPublicDate(key)}}
 function refreshPublicCalendar(){const key=publicMonth.getFullYear()+'-'+String(publicMonth.getMonth()+1).padStart(2,'0');const cal=document.getElementById('publicCalendar');if(cal)cal.innerHTML='<div class="empty" style="grid-column:1/-1;padding:28px">Đang tải lịch đặt xe…</div>';const slots=document.getElementById('publicSlots');if(slots)slots.innerHTML='<div class="empty" style="grid-column:1/-1">Đang cập nhật khung giờ…</div>';publicApi('getPublicBookingData',key,data=>renderPublicCalendar(data))}
 function publicCalendarNoteLabel(note){
- const prefix=String(note.title|| (note.type==='exam'?'THI SH':'THI TN')).trim();
+ // Luôn giữ nhãn loại kỳ thi ở đầu; title/content chỉ là phần mô tả khóa.
+ const prefix=note.type==='exam'?'THI SH':note.type==='graduation'?'THI TN':'';
+ const title=String(note.title||'').trim();
  const content=String(note.content||'').trim();
  const courses=Array.isArray(note.courses)?note.courses.filter(Boolean):[];
  const parts=[];
  if(prefix)parts.push(prefix);
- if(content && content!==prefix)parts.push(content);
+ if(title && title!==prefix)parts.push(title);
+ if(content && content!==title && content!==prefix)parts.push(content);
  courses.forEach(c=>{if(!parts.includes(c))parts.push(c)});
  return parts.join(' · ');
 }
