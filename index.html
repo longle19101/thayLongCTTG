@@ -171,7 +171,7 @@
   <div class="actions" style="justify-content:flex-end"><button class="btn secondary" onclick="closePublicModal('adminResetModal')">Hủy</button><button class="btn" onclick="submitAdminPasswordReset()">Đặt lại mật khẩu</button></div>
 </div></div>
 <div class="modal-back" id="publicNameModal"><div class="modal" style="max-width:420px"><div class="modal-head"><h2>Thông tin đặt xe</h2><button class="close" onclick="closePublicModal('publicNameModal')">✕</button></div><p id="publicChosenText" class="sub"></p><div class="field"><label>Khóa học</label><input id="publicStudentCourse" maxlength="60" placeholder="Ví dụ: K73, C1-K73 hoặc C1K73" oninput="handlePublicCourseInput()"><small id="publicCourseHint" class="sub">Có thể nhập K73 hoặc C1-K73.</small></div><div class="field"><label>Họ và tên học viên</label><input id="publicStudentName" maxlength="100" placeholder="Gõ ít nhất 2 ký tự để tìm tên đúng" autocomplete="off" oninput="handlePublicNameInput()"><div id="publicNameSuggestions" class="student-picker-list" style="display:none;max-height:180px;overflow:auto"></div><small class="sub" id="publicNameHelp">Chọn tên trong danh sách gợi ý để hạn chế sai chính tả.</small></div><label class="check-row" style="display:flex;align-items:flex-start;justify-content:flex-start;gap:9px;margin:12px 0 0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;cursor:pointer"><input type="checkbox" id="publicSpecialBooking" onchange="togglePublicSpecialBooking()" style="flex:0 0 auto;width:18px;height:18px;margin:2px 0 0"><span style="flex:1;min-width:0"><b>HV chuyển khóa / bảo lưu / thi lại</b><small class="sub" style="display:block;margin-top:3px">Đánh dấu nếu học viên không có trong danh sách khóa chính. Khi bật, có thể nhập tên thủ công.</small></span></label><div class="actions" style="justify-content:flex-end"><button class="btn secondary" onclick="closePublicModal('publicNameModal')">Hủy</button><button class="btn" onclick="confirmPublicName()">Tiếp tục</button></div></div></div>
-<div class="modal-back" id="publicConfirmModal"><div class="modal" style="max-width:420px"><div class="modal-head"><h2>Xác nhận đặt xe</h2><button class="close" onclick="closePublicModal('publicConfirmModal')">✕</button></div><p id="publicConfirmText" style="font-weight:650"></p><div class="actions" style="justify-content:flex-end"><button class="btn secondary" onclick="closePublicModal('publicConfirmModal')">Quay lại</button><button class="btn" onclick="submitPublicBooking()">Xác nhận đặt</button></div></div></div>
+<div class="modal-back" id="publicConfirmModal"><div class="modal" style="max-width:420px"><div class="modal-head"><h2>Xác nhận đặt xe</h2><button class="close" onclick="closePublicModal('publicConfirmModal')">✕</button></div><p id="publicConfirmText" style="font-weight:650"></p><div class="actions" style="justify-content:flex-end"><button class="btn secondary" onclick="closePublicModal('publicConfirmModal')">Quay lại</button><button class="btn" id="publicConfirmSubmitBtn" onclick="submitPublicBooking()">Xác nhận đặt</button></div></div></div>
 <div class="app" style="display:none">
   <aside class="side">
     <div class="brand">DRIVING HOURS<small>MANAGEMENT SYSTEM</small></div>
@@ -291,6 +291,7 @@ window.DHM_API_URL = 'https://dhm-api.long-le19101.workers.dev/api';
 let DB={students:[],sessions:[],settings:{},courses:[],bookings:[],attendance:[],duplicateAcks:[],publicBookings:[]};
 let ADMIN_TOKEN=null; let publicMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1); let publicSelectedDate=null; let pendingPublicBooking=null;
 let pendingDuplicateAck=null;
+let publicCalendarRefreshBusy=false,publicCalendarRefreshPending=false;
 let selectedStudentIds=new Set();
 const STUDENT_STATUSES=['Khóa chính','Tái khám','Bảo lưu (Trước DAT)','Bảo lưu (Sau DAT)','Chuyển khóa'];
 const titles={dashboard:['Tổng quan','Theo dõi tình hình học tập của học viên'],students:['Học viên','Quản lý hồ sơ học viên'],sessions:['Giờ học','Ghi nhận giờ học sa hình và đường trường'],history:['Lịch sử học','Tra cứu chi tiết quá trình học'],bookings:['Lịch đặt xe','Theo dõi lịch thuê xe và ngày thi'],courses:['Quản lý Khóa học','Quản lý lịch thi tốt nghiệp và sát hạch theo khóa'],settings:['Cài đặt','Thiết lập định mức và dữ liệu'],archive:['Lưu trữ','Hồ sơ hoàn thành và lịch sử khóa cũ']};
@@ -772,7 +773,7 @@ function val(id){return document.getElementById(id).value}
 <div class="modal-back" id="duplicateAckModal"><div class="modal"><div class="modal-head"><h2>Xác nhận phiên học hợp lệ</h2><button type="button" class="close" onclick="closeModal('duplicateAckModal')">✕</button></div><div class="notice" id="duplicateAckDetail"></div><p class="sub">Bạn đã đối chiếu dữ liệu thực tế và xác nhận cặp phiên học này hợp lệ? Xác nhận chỉ áp dụng cho đúng hai bản ghi và thông tin hiện tại.</p><div class="field"><label>Lý do xác nhận *</label><textarea id="duplicateAckReason" rows="3" placeholder="Ví dụ: Đã đối chiếu sổ theo dõi và xác nhận dữ liệu hợp lệ..."></textarea></div><div class="actions"><button type="button" class="btn secondary" onclick="closeModal('duplicateAckModal')">Kiểm tra lại</button><button type="button" class="btn" id="duplicateAckSave" onclick="saveDuplicateAck()">Xác nhận hợp lệ</button></div></div></div>
 
 <script>
-function publicApi(method,arg,ok){google.script.run.withSuccessHandler(ok).withFailureHandler(e=>publicToast(e.message||String(e)))[method](arg)}
+function publicApi(method,arg,ok,fail){google.script.run.withSuccessHandler(ok).withFailureHandler(e=>{if(fail)fail(e);else publicToast(e.message||String(e))})[method](arg)}
 function publicToast(msg){alert(msg)}
 function closePublicModal(id){document.getElementById(id).style.display='none'}
 function openAdminLogin(){document.getElementById('adminPasswordInput').value='';document.getElementById('adminLoginModal').style.display='flex'}
@@ -808,11 +809,31 @@ function changeAdminPasswordFromSettings(){
 }
 
 function adminLogout(){if(ADMIN_TOKEN)google.script.run.logoutAdmin(ADMIN_TOKEN);ADMIN_TOKEN=null;trackSiteVisit();DB={students:[],sessions:[],settings:{},courses:[],bookings:[],attendance:[],duplicateAcks:[],publicBookings:[]};const app=document.querySelector('.app');app.classList.remove('admin-visible');app.style.display='none';document.getElementById('publicPortal').style.display='block';refreshPublicCalendar()}
-function initPublicPortal(){refreshPublicCalendar();refreshPublicSiteStats();}
+function initPublicPortal(){refreshPublicCalendar();refreshPublicSiteStats();if(!window.publicCalendarPollTimer)window.publicCalendarPollTimer=setInterval(()=>{const portal=document.getElementById('publicPortal');if(!document.hidden&&portal&&portal.style.display!=='none')refreshPublicCalendar(true)},20000)}
 function publicChangeMonth(n){publicMonth.setMonth(publicMonth.getMonth()+n);publicSelectedDate=null;refreshPublicCalendar()}
 function publicGoToday(){publicMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1);refreshPublicCalendar()}
 function publicShiftDay(offset){if(!publicSelectedDate){publicGoToday();return}const d=new Date(publicSelectedDate+'T00:00:00');d.setDate(d.getDate()+offset);const key=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');if(d.getMonth()!==publicMonth.getMonth()||d.getFullYear()!==publicMonth.getFullYear()){publicMonth=new Date(d.getFullYear(),d.getMonth(),1);publicSelectedDate=key;refreshPublicCalendar()}else{selectPublicDate(key)}}
-function refreshPublicCalendar(){const key=publicMonth.getFullYear()+'-'+String(publicMonth.getMonth()+1).padStart(2,'0');const cal=document.getElementById('publicCalendar');if(cal)cal.innerHTML='<div class="empty" style="grid-column:1/-1;padding:28px">Đang tải lịch đặt xe…</div>';const slots=document.getElementById('publicSlots');if(slots)slots.innerHTML='<div class="empty" style="grid-column:1/-1">Đang cập nhật khung giờ…</div>';publicApi('getPublicBookingData',key,data=>renderPublicCalendar(data))}
+function refreshPublicCalendar(silent=false){
+ if(publicCalendarRefreshBusy){if(!silent)publicCalendarRefreshPending=true;return}
+ publicCalendarRefreshBusy=true;
+ const key=publicMonth.getFullYear()+'-'+String(publicMonth.getMonth()+1).padStart(2,'0');
+ if(!silent){
+  const cal=document.getElementById('publicCalendar');
+  if(cal)cal.innerHTML='<div class="empty" style="grid-column:1/-1;padding:28px">Đang tải lịch đặt xe…</div>';
+  const slots=document.getElementById('publicSlots');
+  if(slots)slots.innerHTML='<div class="empty" style="grid-column:1/-1">Đang cập nhật khung giờ…</div>';
+ }
+ publicApi('getPublicBookingData',key,data=>{
+  publicCalendarRefreshBusy=false;
+  const currentKey=publicMonth.getFullYear()+'-'+String(publicMonth.getMonth()+1).padStart(2,'0');
+  if(key===currentKey)renderPublicCalendar(data);
+  if(publicCalendarRefreshPending){publicCalendarRefreshPending=false;refreshPublicCalendar(false)}
+ },err=>{
+  publicCalendarRefreshBusy=false;
+  if(!silent)publicToast(err&&err.message?err.message:String(err));
+  if(publicCalendarRefreshPending){publicCalendarRefreshPending=false;refreshPublicCalendar(false)}
+ });
+}
 function publicCalendarNoteLabel(note){
  // Luôn giữ nhãn loại kỳ thi ở đầu; title/content chỉ là phần mô tả khóa.
  const prefix=note.type==='exam'?'THI SH':note.type==='graduation'?'THI TN':'';
@@ -932,7 +953,20 @@ function choosePublicStudentSuggestion(button){
 }
 function openPublicBooking(date,start,end){selectedPublicStudentName='';pendingPublicBooking={date,start,end,name:''};document.getElementById('publicChosenText').textContent=fmtDateVN(date)+' · '+start+' – '+end;document.getElementById('publicStudentName').value='';document.getElementById('publicStudentCourse').value='';document.getElementById('publicSpecialBooking').checked=false;document.getElementById('publicNameHelp').textContent='Chọn tên trong danh sách gợi ý để hạn chế sai chính tả.';document.getElementById('publicCourseHint').textContent='Có thể nhập K73, C1-K73 hoặc C1K73.';document.getElementById('publicNameSuggestions').style.display='none';document.getElementById('publicNameSuggestions').innerHTML='';document.getElementById('publicNameModal').style.display='flex'}
 function confirmPublicName(){const name=document.getElementById('publicStudentName').value.trim(),rawCourse=document.getElementById('publicStudentCourse').value.trim(),course=normalizeCourseInputClient(rawCourse),special=document.getElementById('publicSpecialBooking').checked;if(name.length<2){publicToast('Vui lòng nhập họ và tên học viên.');return}if(course.length<2){publicToast('Vui lòng nhập khóa học.');return}if(!special&&(!selectedPublicStudentName||selectedPublicStudentName!==name)){publicToast('Bạn cần chọn đúng tên học viên trong danh sách gợi ý. Nếu học viên không thuộc danh sách khóa chính, hãy bật tùy chọn học viên đặc biệt.');return}pendingPublicBooking.name=name;pendingPublicBooking.course=course;pendingPublicBooking.bookingType=document.getElementById('publicSpecialBooking').checked?'special':'regular';closePublicModal('publicNameModal');document.getElementById('publicConfirmText').textContent='Xác nhận đặt xe cho '+name+' · '+course+' vào ngày '+fmtDateVN(pendingPublicBooking.date)+', khung giờ '+pendingPublicBooking.start+' – '+pendingPublicBooking.end+'?';document.getElementById('publicConfirmModal').style.display='flex'}
-function submitPublicBooking(){const b=pendingPublicBooking;if(!b)return;google.script.run.withSuccessHandler(r=>{closePublicModal('publicConfirmModal');publicToast('Đặt xe thành công: '+fmtDateVN(r.date)+' · '+r.startTime+' – '+r.endTime);refreshPublicCalendar()}).withFailureHandler(e=>publicToast(e.message||String(e))).createPublicBooking({date:b.date,startTime:b.start,endTime:b.end,studentName:b.name,course:b.course,bookingType:b.bookingType||'regular'})}
+function submitPublicBooking(){
+ const b=pendingPublicBooking,btn=document.getElementById('publicConfirmSubmitBtn');
+ if(!b||btn?.disabled)return;
+ if(btn){btn.disabled=true;btn.dataset.oldText=btn.textContent;btn.textContent='Đang lưu…'}
+ google.script.run.withSuccessHandler(()=>{
+  if(btn){btn.disabled=false;btn.textContent=btn.dataset.oldText||'Xác nhận đặt'}
+  pendingPublicBooking=null;
+  closePublicModal('publicConfirmModal');
+  refreshPublicCalendar(true);
+ }).withFailureHandler(e=>{
+  if(btn){btn.disabled=false;btn.textContent=btn.dataset.oldText||'Xác nhận đặt'}
+  publicToast(e.message||String(e));
+ }).createPublicBooking({date:b.date,startTime:b.start,endTime:b.end,studentName:b.name,course:b.course,bookingType:b.bookingType||'regular'});
+}
 initPublicPortal();
 </script>
 </body></html>
