@@ -691,7 +691,65 @@ function openBookingDayDetail(key){
  document.getElementById('bookingDayDetailContent').innerHTML=(noteHtml+events)||'<div class="empty">Ngày này chưa có lịch đặt xe.</div>';
  openModal('bookingDayDetailModal')
 }
-function editPublicBooking(id){const b=(DB.publicBookings||[]).find(x=>String(x.id)===String(id));if(!b)return;const date=prompt('Ngày đặt (YYYY-MM-DD):',String(b.date).slice(0,10));if(date===null)return;const start=prompt('Giờ bắt đầu (07:30, 08:30, 09:30, 10:30, 13:00, 14:00, 15:00 hoặc 16:00):',b.startTime);if(start===null)return;const ends={'07:30':'08:30','08:30':'09:30','09:30':'10:30','10:30':'11:30','13:00':'14:00','14:00':'15:00','15:00':'16:00','16:00':'17:00'};if(!ends[start]){toast('Khung giờ không hợp lệ');return}const name=prompt('Họ tên học viên:',b.studentName);if(name===null)return;const course=prompt('Khóa học:',b.course||'');if(course===null)return;adminRunner.withSuccessHandler(data=>{DB=data;renderAll();openBookingDayDetail(date);toast('Đã cập nhật lượt đặt của học viên')}).withFailureHandler(e=>toast(e.message||String(e))).updatePublicBooking({id:b.id,date,startTime:start,endTime:ends[start],studentName:name,course:course});}
+let editingPublicBookingId='',editingPublicBookingDate='';
+const publicAdminSlots={'07:30':'08:30','08:30':'09:30','09:30':'10:30','10:30':'11:30','13:00':'14:00','14:00':'15:00','15:00':'16:00','16:00':'17:00'};
+function editPublicBooking(id){
+ const b=(DB.publicBookings||[]).find(x=>String(x.id)===String(id));if(!b)return;
+ editingPublicBookingId=String(b.id);editingPublicBookingDate=String(b.date).slice(0,10);
+ document.getElementById('adminEditBookingDateLabel').textContent=fmtDateVN(editingPublicBookingDate);
+ document.getElementById('adminEditBookingCourse').value=b.course||'';
+ document.getElementById('adminEditBookingName').value=b.studentName||'';
+ document.getElementById('adminEditBookingSuggestions').style.display='none';
+ renderAdminEditBookingSlots(b.startTime);
+ closeModal('bookingDayDetailModal');
+ openModal('adminEditPublicBookingModal');
+}
+function renderAdminEditBookingSlots(currentStart){
+ const date=editingPublicBookingDate,capacity=Number((DB.settings||{}).publicBookingCapacity)===2?2:1;
+ const options=Object.keys(publicAdminSlots).map(start=>{
+  const publicCount=(DB.publicBookings||[]).filter(x=>String(x.id)!==editingPublicBookingId&&String(x.date).slice(0,10)===date&&String(x.startTime)===start).length;
+  const adminCount=(DB.bookings||[]).filter(x=>String(x.date).slice(0,10)===date&&String(x.startTime)===start).length;
+  const used=publicCount+adminCount,available=used<capacity||start===currentStart;
+  return `<option value="${start}" ${start===currentStart?'selected':''} ${available?'':'disabled'}>${start} – ${publicAdminSlots[start]}${available?(start===currentStart?' · Khung hiện tại':' · Còn chỗ'):' · Đã kín'}</option>`;
+ }).join('');
+ document.getElementById('adminEditBookingTime').innerHTML=options;
+}
+function searchAdminEditBookingNames(){
+ const q=String(document.getElementById('adminEditBookingName').value||'').trim().toLocaleLowerCase('vi');
+ const course=String(document.getElementById('adminEditBookingCourse').value||'').trim().toLocaleLowerCase('vi');
+ const box=document.getElementById('adminEditBookingSuggestions');
+ if(q.length<2){box.style.display='none';box.innerHTML='';return}
+ const list=(DB.students||[]).filter(s=>{
+  const name=String(s.name||'').toLocaleLowerCase('vi'),key=String(courseKeyForStudent(s)||'').toLocaleLowerCase('vi');
+  return name.includes(q)&&(!course||key.includes(course)||String(s.course||'').toLocaleLowerCase('vi').includes(course));
+ }).slice(0,8);
+ box.innerHTML=list.map(s=>`<button type="button" class="student-picker-option" style="width:100%;text-align:left;border:0;background:transparent;cursor:pointer" data-name="${esc(s.name)}" data-course="${esc(courseKeyForStudent(s))}" onclick="chooseAdminEditBookingStudent(this)"><b>${esc(s.name)}</b><small style="display:block">${esc(courseKeyForStudent(s))}</small></button>`).join('')||'<div class="sub" style="padding:8px">Không tìm thấy gợi ý phù hợp. ADMIN vẫn có thể nhập tên thủ công.</div>';
+ box.style.display='block';
+}
+function chooseAdminEditBookingStudent(button){
+ document.getElementById('adminEditBookingName').value=button.dataset.name||'';
+ if(button.dataset.course)document.getElementById('adminEditBookingCourse').value=button.dataset.course;
+ document.getElementById('adminEditBookingSuggestions').style.display='none';
+}
+function closeAdminEditPublicBooking(){
+ closeModal('adminEditPublicBookingModal');
+ if(editingPublicBookingDate)openBookingDayDetail(editingPublicBookingDate);
+ editingPublicBookingId='';editingPublicBookingDate='';
+}
+function saveAdminEditPublicBooking(){
+ const b=(DB.publicBookings||[]).find(x=>String(x.id)===editingPublicBookingId);
+ if(!b)return;
+ const start=val('adminEditBookingTime'),name=val('adminEditBookingName').trim(),course=val('adminEditBookingCourse').trim();
+ if(!start||!name||!course){toast('Vui lòng nhập đầy đủ khung giờ, khóa và họ tên học viên.');return}
+ const btn=document.getElementById('adminEditBookingSaveBtn');btn.disabled=true;btn.textContent='Đang lưu…';
+ adminRunner.withSuccessHandler(data=>{
+  btn.disabled=false;btn.textContent='Lưu thay đổi';
+  DB=data;const date=editingPublicBookingDate;closeModal('adminEditPublicBookingModal');
+  editingPublicBookingId='';editingPublicBookingDate='';renderAll();openBookingDayDetail(date);toast('Đã cập nhật lượt đặt của học viên');
+ }).withFailureHandler(e=>{
+  btn.disabled=false;btn.textContent='Lưu thay đổi';toast(e.message||String(e));
+ }).updatePublicBooking({id:b.id,date:editingPublicBookingDate,startTime:start,endTime:publicAdminSlots[start],studentName:name,course:course});
+}
 function removePublicBooking(id){const b=(DB.publicBookings||[]).find(x=>String(x.id)===String(id));if(!b||!confirm('Xóa lượt đặt của '+b.studentName+'?'))return;adminRunner.withSuccessHandler(()=>{DB.publicBookings=DB.publicBookings.filter(x=>String(x.id)!==String(id));renderAll();openBookingDayDetail(String(b.date).slice(0,10));toast('Đã xóa lượt đặt công khai')}).withFailureHandler(e=>toast(e.message||String(e))).deletePublicBooking(id)}
 
 let selectedBookingStudentIds=new Set();
@@ -816,7 +874,14 @@ function val(id){return document.getElementById(id).value}
   </div>
 </div></div>
 
-<div class="modal-back" id="studentSessionsModal"><div class="modal student-sessions-modal"><div class="modal-head"><div><h2 id="studentSessionsTitle">Lịch sử học viên</h2><div class="sub" id="studentSessionsSubtitle"></div></div><button type="button" class="close" onclick="closeModal('studentSessionsModal')">✕</button></div><div class="cards" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div class="card"><div class="metric-label">Sa hình</div><div class="metric" id="detailSa">0h</div></div><div class="card"><div class="metric-label">Đường trường</div><div class="metric" id="detailRoad">0h</div></div><div class="card"><div class="metric-label">Tổng giờ</div><div class="metric" id="detailAll">0h</div></div></div><div class="table-wrap"><table><thead><tr><th>Ngày</th><th>Loại giờ</th><th>Thời gian</th><th>Số giờ</th><th>Giáo viên</th><th>Xe</th><th>Ghi chú</th></tr></thead><tbody id="studentSessionsRows"></tbody></table></div></div></div><div class="modal-back" id="bookingDayDetailModal"><div class="modal booking-day-detail-modal"><div class="modal-head"><div><h2 id="bookingDayDetailTitle">Lịch ngày</h2><div class="sub" id="bookingDayDetailSubtitle"></div></div><button type="button" class="close" onclick="closeModal('bookingDayDetailModal')">✕</button></div><div id="bookingDayDetailContent"></div><button type="button" class="btn" style="width:100%;margin-top:12px" onclick="openBooking('',document.getElementById('bookingDayDetailDate').value)">＋ Đặt xe ngày này</button><input type="hidden" id="bookingDayDetailDate"></div></div>
+<div class="modal-back" id="studentSessionsModal"><div class="modal student-sessions-modal"><div class="modal-head"><div><h2 id="studentSessionsTitle">Lịch sử học viên</h2><div class="sub" id="studentSessionsSubtitle"></div></div><button type="button" class="close" onclick="closeModal('studentSessionsModal')">✕</button></div><div class="cards" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div class="card"><div class="metric-label">Sa hình</div><div class="metric" id="detailSa">0h</div></div><div class="card"><div class="metric-label">Đường trường</div><div class="metric" id="detailRoad">0h</div></div><div class="card"><div class="metric-label">Tổng giờ</div><div class="metric" id="detailAll">0h</div></div></div><div class="table-wrap"><table><thead><tr><th>Ngày</th><th>Loại giờ</th><th>Thời gian</th><th>Số giờ</th><th>Giáo viên</th><th>Xe</th><th>Ghi chú</th></tr></thead><tbody id="studentSessionsRows"></tbody></table></div></div></div><div class="modal-back" id="adminEditPublicBookingModal" style="z-index:100001"><div class="modal" style="max-width:460px">
+  <div class="modal-head"><div><h2>Sửa lượt đặt xe</h2><div class="sub" id="adminEditBookingDateLabel"></div></div><button type="button" class="close" onclick="closeAdminEditPublicBooking()">✕</button></div>
+  <div class="field"><label>Giờ trống *</label><select id="adminEditBookingTime"></select><small class="sub">Chỉ hiển thị khung giờ còn chỗ và khung hiện tại của lượt đặt.</small></div>
+  <div class="field"><label>Khóa học *</label><input id="adminEditBookingCourse" maxlength="60" placeholder="Ví dụ: K73, C1-K73 hoặc C1K73"></div>
+  <div class="field"><label>Họ và tên học viên *</label><input id="adminEditBookingName" maxlength="100" placeholder="Nhập họ tên học viên" autocomplete="off" oninput="searchAdminEditBookingNames()"><div id="adminEditBookingSuggestions" class="student-picker-list" style="display:none;max-height:180px;overflow:auto"></div><small class="sub">Có thể chọn tên gợi ý để tự điền khóa, hoặc nhập thủ công nếu là học viên ngoài danh sách.</small></div>
+  <div class="actions" style="justify-content:flex-end;margin-top:16px"><button type="button" class="btn secondary" onclick="closeAdminEditPublicBooking()">Hủy</button><button type="button" class="btn" id="adminEditBookingSaveBtn" onclick="saveAdminEditPublicBooking()">Lưu thay đổi</button></div>
+</div></div>
+<div class="modal-back" id="bookingDayDetailModal"><div class="modal booking-day-detail-modal"><div class="modal-head"><div><h2 id="bookingDayDetailTitle">Lịch ngày</h2><div class="sub" id="bookingDayDetailSubtitle"></div></div><button type="button" class="close" onclick="closeModal('bookingDayDetailModal')">✕</button></div><div id="bookingDayDetailContent"></div><button type="button" class="btn" style="width:100%;margin-top:12px" onclick="openBooking('',document.getElementById('bookingDayDetailDate').value)">＋ Đặt xe ngày này</button><input type="hidden" id="bookingDayDetailDate"></div></div>
 <div class="modal-back" id="examResultModal"><div class="modal"><div class="modal-head"><h2>Ghi kết quả sát hạch</h2><button class="btn secondary" onclick="closeModal('examResultModal')">Đóng</button></div><input id="examStudentId" type="hidden"><div class="notice" id="examStudentLabel"></div><div class="field"><label>Ngày thi</label><input id="examDate" type="date"></div><div class="field"><label>Kết quả</label><select id="examResult" onchange="toggleExamFail()"><option>Rớt</option><option>Đậu</option></select></div><div id="examFailWrap"><label>Nguyên nhân rớt (chọn nhiều)</label><div class="toolbar"><label><input class="exam-fail-code" type="checkbox" value="RL"> RL – Rớt lý thuyết</label><label><input class="exam-fail-code" type="checkbox" value="RH"> RH – Rớt sa hình</label><label><input class="exam-fail-code" type="checkbox" value="RD"> RD – Rớt đường</label></div></div><div class="field"><label>Ghi chú ôn tập</label><textarea id="examNote" rows="3"></textarea></div><button class="btn" onclick="saveExamResultUI()">Lưu kết quả thi</button></div></div>
 <div class="modal-back" id="transferModal"><div class="modal"><div class="modal-head"><h2>Chuyển khóa học viên</h2><button class="btn secondary" onclick="closeModal('transferModal')">Đóng</button></div><input id="transferStudentId" type="hidden"><div class="notice" id="transferStudentLabel"></div><div class="field"><label>Khóa mới</label><input id="transferToCourse" placeholder="VD: C1-K74"></div><div class="field"><label>Ngày chuyển</label><input id="transferDate" type="date"></div><div class="field"><label>Cách xử lý giờ học cũ</label><select id="transferHoursMode"><option value="keep">Giữ riêng giờ học cũ</option><option value="carry">Cộng giờ cũ vào tiến độ khóa mới</option></select></div><div class="field"><label>Lý do / ghi chú</label><textarea id="transferNote" rows="3"></textarea></div><button class="btn" onclick="saveTransferUI()">Xác nhận chuyển khóa</button></div></div>
 
