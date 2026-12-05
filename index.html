@@ -143,6 +143,9 @@
 @media(max-width:650px){.dashboard-alert-list{grid-template-columns:1fr}.course-exam-card{padding:9px}.course-exam-half{padding:7px}.course-exam-date{font-size:12px}}
 
 .public-booking-tag{background:#e6fcf5!important;border-left:3px solid #087f5b!important;color:#065f46!important}.admin-booking-tag{background:#f3f0ff!important;border-left:3px solid #7048e8!important;color:#5f3dc4!important}.public-booking-group{border:1px solid #96f2d7!important;background:#f3fffb!important}.public-booking-card{border-left:3px solid #087f5b;padding-left:10px}.admin-booking-group{border-left:3px solid #7048e8}.public-booking-group .booking-detail-time{color:#087f5b}.admin-booking-group .booking-detail-time{color:#7048e8}
+
+.input-locked{background:#f1f3f7!important;color:#9299a8!important;border-color:#e1e5ec!important;cursor:not-allowed!important;opacity:.78}
+.input-locked::placeholder{color:#9299a8}
 </style>
 </head>
 <body>
@@ -174,7 +177,7 @@
   <div class="field"><label>Nhập lại mật khẩu mới</label><input id="adminResetConfirmPassword" type="password" autocomplete="new-password"></div>
   <div class="actions" style="justify-content:flex-end"><button class="btn secondary" onclick="closePublicModal('adminResetModal')">Hủy</button><button class="btn" onclick="submitAdminPasswordReset()">Đặt lại mật khẩu</button></div>
 </div></div>
-<div class="modal-back" id="publicNameModal"><div class="modal" style="max-width:420px"><div class="modal-head"><h2>Thông tin đặt xe</h2><button class="close" onclick="closePublicModal('publicNameModal')">✕</button></div><p id="publicChosenText" class="sub"></p><div class="field"><label>Khóa học</label><input id="publicStudentCourse" maxlength="60" placeholder="Ví dụ: K73, C1-K73 hoặc C1K73" oninput="handlePublicCourseInput()"><small id="publicCourseHint" class="sub">Có thể nhập K73 hoặc C1-K73.</small></div><div class="field"><label>Họ và tên học viên</label><input id="publicStudentName" maxlength="100" placeholder="Gõ ít nhất 2 ký tự để tìm tên đúng" autocomplete="off" oninput="handlePublicNameInput()"><div id="publicNameSuggestions" class="student-picker-list" style="display:none;max-height:180px;overflow:auto"></div><small class="sub" id="publicNameHelp">Chọn tên trong danh sách gợi ý để hạn chế sai chính tả.</small></div><div class="actions" style="justify-content:flex-end"><button class="btn secondary" onclick="closePublicModal('publicNameModal')">Hủy</button><button class="btn" onclick="confirmPublicName()">Tiếp tục</button></div></div></div>
+<div class="modal-back" id="publicNameModal"><div class="modal" style="max-width:420px"><div class="modal-head"><h2>Thông tin đặt xe</h2><button class="close" onclick="closePublicModal('publicNameModal')">✕</button></div><p id="publicChosenText" class="sub"></p><div class="field"><label>Khóa học</label><input id="publicStudentCourse" maxlength="60" placeholder="Ví dụ: K73, C1-K73 hoặc C1K73" oninput="handlePublicCourseInput()"><small id="publicCourseHint" class="sub">Có thể nhập K73 hoặc C1-K73.</small></div><div class="field"><label>Họ và tên học viên</label><input id="publicStudentName" class="input-locked" maxlength="100" placeholder="Vui lòng nhập khóa trước" autocomplete="off" readonly aria-disabled="true" onclick="showCourseRequiredNotice()" onfocus="showCourseRequiredNotice()" oninput="handlePublicNameInput()"><div id="publicNameSuggestions" class="student-picker-list" style="display:none;max-height:180px;overflow:auto"></div><small class="sub" id="publicNameHelp">Chọn tên trong danh sách gợi ý để hạn chế sai chính tả.</small></div><div class="actions" style="justify-content:flex-end"><button class="btn secondary" onclick="closePublicModal('publicNameModal')">Hủy</button><button class="btn" onclick="confirmPublicName()">Tiếp tục</button></div></div></div>
 <div class="modal-back" id="publicConfirmModal"><div class="modal" style="max-width:420px"><div class="modal-head"><h2>Xác nhận đặt xe</h2><button class="close" onclick="closePublicModal('publicConfirmModal')">✕</button></div><p id="publicConfirmText" style="font-weight:650"></p><div class="actions" style="justify-content:flex-end"><button class="btn secondary" onclick="closePublicModal('publicConfirmModal')">Quay lại</button><button class="btn" id="publicConfirmSubmitBtn" onclick="submitPublicBooking()">Xác nhận đặt</button></div></div></div>
 <div class="app" style="display:none">
   <aside class="side">
@@ -1004,11 +1007,26 @@ function normalizeCourseInputClient(value){
  const raw=String(value||'').trim().toUpperCase(),m=raw.match(/K\s*[-_\s]?\s*(\d+)/i);
  return m?'K'+m[1]:raw.replace(/[^A-Z0-9]/g,'');
 }
+function showCourseRequiredNotice(){
+ const course=document.getElementById('publicStudentCourse').value.trim();
+ if(!course)publicToast('Vui lòng nhập khóa trước khi nhập họ tên học viên.');
+}
+function setPublicNameFieldEnabled(enabled){
+ const input=document.getElementById('publicStudentName');
+ if(!input)return;
+ input.readOnly=!enabled;
+ input.classList.toggle('input-locked',!enabled);
+ input.setAttribute('aria-disabled',enabled?'false':'true');
+ input.placeholder=enabled?'Gõ ít nhất 2 ký tự để tìm tên đúng':'Vui lòng nhập khóa trước';
+ if(!enabled){input.value='';selectedPublicStudentName='';selectedPublicStudentCourse='';}
+}
 function handlePublicCourseInput(){
  selectedPublicStudentName='';selectedPublicStudentCourse='';
- const key=normalizeCourseInputClient(document.getElementById('publicStudentCourse').value);
+ const raw=document.getElementById('publicStudentCourse').value;
+ const key=normalizeCourseInputClient(raw);
  const hint=document.getElementById('publicCourseHint');
  if(hint)hint.textContent=key?'Hệ thống nhận diện khóa: '+key:'Có thể nhập K73, C1-K73 hoặc C1K73.';
+ setPublicNameFieldEnabled(raw.trim().length>0);
  requestPublicStudentSuggestions();
 }
 function handlePublicNameInput(){selectedPublicStudentName='';selectedPublicStudentCourse='';requestPublicStudentSuggestions()}
@@ -1018,37 +1036,30 @@ function requestPublicStudentSuggestions(){
  const query=document.getElementById('publicStudentName').value.trim();
  const box=document.getElementById('publicNameSuggestions');
  if(!box)return;
- if(course.length<2 || query.length<2){box.style.display='none';box.innerHTML='';return}
+ if(!course || query.length<2){box.style.display='none';box.innerHTML='';return}
  const seq=++publicSuggestSeq;
+ box.innerHTML='<div class="sub" style="padding:8px">Đang tìm tên học viên…</div>';box.style.display='block';
  publicSuggestTimer=setTimeout(()=>{
-  publicRunner.withSuccessHandler(items=>{
+  publicRunner.withSuccessHandler(result=>{
    if(seq!==publicSuggestSeq)return;
-   const list=Array.isArray(items)?items:[];
-   if(list.length){renderPublicStudentSuggestions(list,false,course,seq);return}
-   // Nếu khóa gõ vào chưa đúng, tìm tên trong các khóa khác để học viên chọn hồ sơ thật.
-   publicRunner.withSuccessHandler(allItems=>{
-    if(seq!==publicSuggestSeq)return;
-    const all=Array.isArray(allItems)?allItems:[];
-    renderPublicStudentSuggestions(all,true,course,seq);
-   }).withFailureHandler(()=>{
-    if(seq!==publicSuggestSeq)return;
-    box.innerHTML='<div class="sub" style="padding:8px">Chưa tải được gợi ý. Vui lòng kiểm tra kết nối hoặc liên hệ giáo viên để được hỗ trợ đặt xe.</div>';
-    box.style.display='block';
-   }).suggestPublicStudentNamesAcrossCourses(query);
+   const matches=result&&Array.isArray(result.matches)?result.matches:[];
+   const other=result&&Array.isArray(result.otherMatches)?result.otherMatches:[];
+   const list=matches.length?matches:other;
+   renderPublicStudentSuggestions(list,!matches.length,course,seq);
   }).withFailureHandler(()=>{
    if(seq!==publicSuggestSeq)return;
-   box.innerHTML='<div class="sub" style="padding:8px">Chưa tải được gợi ý. Vui lòng kiểm tra kết nối hoặc liên hệ giáo viên để được hỗ trợ đặt xe.</div>';
+   box.innerHTML='<div class="sub" style="padding:8px">Tạm thời chưa tải được gợi ý. Vui lòng thử lại sau vài giây.</div>';
    box.style.display='block';
-  }).suggestPublicStudentNames(course,query);
- },180);
+  }).searchPublicStudents(course,query);
+ },100);
 }
 function renderPublicStudentSuggestions(list,otherCourses,typedCourse,seq){
  const box=document.getElementById('publicNameSuggestions');
  if(seq!==publicSuggestSeq)return;
  if(!list.length){
-  box.innerHTML='<div class="sub" style="padding:8px">Không tìm thấy hồ sơ học viên. Vui lòng kiểm tra lại tên/khóa hoặc liên hệ giáo viên để bổ sung hồ sơ trước khi đặt xe.</div>';
+  box.innerHTML='<div class="sub" style="padding:8px">Không tìm thấy hồ sơ. Vui lòng kiểm tra khóa/tên hoặc liên hệ giáo viên để bổ sung hồ sơ.</div>';
  }else{
-  const intro=otherCourses?'<div class="sub" style="padding:8px">Không thấy tên trong khóa đã nhập. Đây là kết quả ở khóa khác; chọn đúng hồ sơ để tự điền khóa chính xác.</div>':'';
+  const intro=otherCourses?'<div class="sub" style="padding:8px">Không thấy tên trong khóa đã nhập. Có kết quả ở khóa khác; hãy chọn đúng hồ sơ để hệ thống tự điền khóa.</div>':'';
   box.innerHTML=intro+list.map(s=>`<button type="button" class="student-picker-option" style="width:100%;text-align:left;border:0;background:transparent;cursor:pointer" data-name="${esc(s.name)}" data-course="${esc(s.course||typedCourse)}" onclick="choosePublicStudentSuggestion(this)"><b>${esc(s.name)}</b><small style="display:block">${esc(s.course||typedCourse)}${otherCourses?' · Khác khóa đã nhập':''}</small></button>`).join('');
  }
  box.style.display='block';
@@ -1072,6 +1083,7 @@ function openPublicBooking(date,start,end){
  document.getElementById('publicChosenText').textContent=fmtDateVN(date)+' · '+start+' – '+end;
  document.getElementById('publicStudentName').value='';
  document.getElementById('publicStudentCourse').value='';
+ setPublicNameFieldEnabled(false);
  document.getElementById('publicNameHelp').textContent='Bắt buộc chọn đúng hồ sơ trong danh sách gợi ý. Nếu không tìm thấy, vui lòng liên hệ giáo viên.';
  document.getElementById('publicCourseHint').textContent='Có thể nhập K73, C1-K73 hoặc C1K73.';
  document.getElementById('publicNameSuggestions').style.display='none';
