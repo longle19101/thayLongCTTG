@@ -603,27 +603,35 @@ function normalizeBookingMatchText(value){
 }
 function normalizeAdminSearchText(value){return normalizeBookingMatchText(value)}
 
+function dashboardBookingDateKey(value){
+ if(value instanceof Date&&!isNaN(value.getTime()))return dateKeyLocal(value);
+ const text=String(value||'').trim();
+ let m=/^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(text);
+ if(m)return m[1]+'-'+String(m[2]).padStart(2,'0')+'-'+String(m[3]).padStart(2,'0');
+ m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text);
+ if(m)return m[3]+'-'+String(m[2]).padStart(2,'0')+'-'+String(m[1]).padStart(2,'0');
+ const d=new Date(text);
+ return !isNaN(d.getTime())?dateKeyLocal(d):'';
+}
 function latestPracticeDate(studentId){
  const today=dateKeyLocal(new Date());
- const student=DB.students.find(s=>String(s.id)===String(studentId));
+ const student=(DB.students||[]).find(s=>String(s.id)===String(studentId));
  if(!student)return '';
  const dates=[];
- // Lịch do ADMIN đặt: liên kết chính xác bằng studentId.
  (DB.bookings||[]).forEach(x=>{
-  if(String(x.studentId)===String(studentId))dates.push(String(x.date||'').slice(0,10));
+  if(String(x.studentId||'')===String(studentId)){
+   const key=dashboardBookingDateKey(x.date);if(key)dates.push(key);
+  }
  });
- // Lịch học viên tự đặt: PublicBookings không lưu studentId,
- // nên ghép bằng họ tên đã chuẩn hóa và khóa học.
  const studentNameKey=normalizeBookingMatchText(student.name);
- const studentCourseKeys=[student.course,courseKeyForStudent(student)]
-  .map(normalizeBookingMatchText).filter(Boolean);
+ const studentCourseKeys=[student.course,courseKeyForStudent(student)].map(normalizeBookingMatchText).filter(Boolean);
  (DB.publicBookings||[]).forEach(x=>{
   if(normalizeBookingMatchText(x.studentName)!==studentNameKey)return;
   const bookingCourseKey=normalizeBookingMatchText(x.course);
-  if(!bookingCourseKey || !studentCourseKeys.includes(bookingCourseKey))return;
-  dates.push(String(x.date||'').slice(0,10));
+  if(!bookingCourseKey||!studentCourseKeys.includes(bookingCourseKey))return;
+  const key=dashboardBookingDateKey(x.date);if(key)dates.push(key);
  });
- const upcoming=dates.filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>=today).sort();
+ const upcoming=dates.filter(d=>d>=today).sort();
  return upcoming.length?upcoming[0]:'';
 }
 function changeBookingMonth(n){bookingMonth=new Date(bookingMonth.getFullYear(),bookingMonth.getMonth()+n,1);renderBookings()}
@@ -633,7 +641,7 @@ function bookingExamDates(){const a=new Set();(DB.courses||[]).forEach(c=>{if(c.
 function bookingGraduationDates(){const a=new Set((DB.courses||[]).map(c=>String(c.graduationDate||'').slice(0,10)).filter(Boolean));(DB.calendarNotes||[]).filter(n=>n.type==='graduation').forEach(n=>a.add(String(n.date).slice(0,10)));return a}
 function bookingGroupsForDate(key){
  const items=(DB.bookings||[]).filter(b=>String(b.date).slice(0,10)===key).sort((a,b)=>String(a.startTime).localeCompare(String(b.startTime)));
- const groups=[];items.forEach(b=>{const k='admin|'+[b.startTime||'',b.endTime||'',b.vehicle||''].join('|');let g=groups.find(x=>x.key===k);if(!g){g={key:k,source:'admin',first:b,students:[]};groups.push(g)}if(!g.students.some(x=>String(x.studentId)===String(b.studentId)))g.students.push(b)});
+ const groups=[];items.forEach(b=>{const k='admin|'+[b.startTime||'',b.endTime||'',b.vehicle||''].join('|');let g=groups.find(x=>x.key===k);if(!g){g={key:k,source:'admin',first:b,students:[]};groups.push(g)}if(!g.students.some(x=>String(x.id)===String(b.id)))g.students.push(b)});
  const pub=(DB.publicBookings||[]).filter(b=>String(b.date).slice(0,10)===key).sort((a,b)=>String(a.startTime).localeCompare(String(b.startTime)));
  pub.forEach(b=>{const k='public|'+b.startTime+'|'+b.endTime;let g=groups.find(x=>x.key===k);if(!g){g={key:k,source:'public',first:b,students:[]};groups.push(g)}g.students.push({id:'PUB-'+b.id,publicBookingId:String(b.id),source:'public',studentName:b.studentName,studentId:'',course:b.course||'',bookingType:'regular',startTime:b.startTime,endTime:b.endTime});});
  return groups.sort((a,b)=>String(a.first.startTime).localeCompare(String(b.first.startTime))||String(a.source).localeCompare(String(b.source)));
@@ -687,7 +695,7 @@ function openBookingDayDetail(key){
     const cards=g.students.map(x=>`<div class="booking-detail-student public-booking-card"><b>${esc(x.studentName)}</b><small>${esc(x.course||'Chưa nhập khóa')} · ${x.bookingType==='special'?'HV chuyển khóa / bảo lưu / thi lại':'Đặt qua link học viên'}</small><small style="color:${attendanceForPublicBooking(x).status==='Có mặt'?'#15803d':'#a16207'};font-weight:700">${attendanceForPublicBooking(x).status==='Có mặt'?'✓ Có mặt (tự động)':'Chưa điểm danh · '+esc(attendanceForPublicBooking(x).note||'Chưa khớp giờ học')}</small><div class="actions" style="margin-top:6px;gap:4px"><button type="button" class="btn secondary" style="padding:5px 8px;font-size:11px" onclick="editPublicBooking('${x.publicBookingId}')">Sửa lượt đặt</button><button type="button" class="btn danger" style="padding:5px 8px;font-size:11px" onclick="removePublicBooking('${x.publicBookingId}')">Xóa lượt đặt</button></div></div>`).join('');
     return `<div class="booking-detail-group public-booking-group"><div class="booking-detail-time">${esc(fmtTimeVN(g.first.startTime))} – ${esc(fmtTimeVN(g.first.endTime))} <span>· HỌC VIÊN TỰ ĐẶT</span></div><div class="booking-detail-names">${cards}</div></div>`;
   }
-  const ids=g.students.map(x=>String(x.id));const cards=g.students.map(x=>{const a=attendanceForBooking(x.id),st=a.status||'Chưa điểm danh',color=st==='Có mặt'?'#15803d':st==='Vắng mặt'?'#dc2626':'#a16207';return `<div class="booking-detail-student"><b>${esc(studentName(x.studentId))}</b><small>${esc(courseKeyForStudent(DB.students.find(s=>String(s.id)===String(x.studentId))||{}))}</small><small style="color:${color};font-weight:700">${esc(st)}</small><div class="actions" style="margin-top:6px;gap:4px"><button class="btn secondary" style="padding:5px 8px;font-size:11px" onclick="saveAttendance('${x.id}','Có mặt')">✓ Có mặt</button><button class="btn danger" style="padding:5px 8px;font-size:11px" onclick="saveAttendance('${x.id}','Vắng mặt')">✕ Vắng</button><button class="btn secondary" style="padding:5px 8px;font-size:11px" onclick="saveAttendance('${x.id}','Chưa điểm danh')">Đặt lại</button></div></div>`}).join('');const present=ids.filter(id=>attendanceForBooking(id).status==='Có mặt').length,absent=ids.filter(id=>attendanceForBooking(id).status==='Vắng mặt').length,pending=ids.length-present-absent;return `<div class="booking-detail-group admin-booking-group"><div class="booking-detail-time">${esc(fmtTimeVN(g.first.startTime))} – ${esc(fmtTimeVN(g.first.endTime))}${g.first.vehicle?' · Xe '+esc(g.first.vehicle):''} · ADMIN</div><div class="sub" style="margin-bottom:8px">Có mặt: ${present} · Vắng: ${absent} · Chưa điểm danh: ${pending}</div><div class="booking-detail-names">${cards}</div><div class="actions"><button type="button" class="btn" onclick='markGroupPresent(${JSON.stringify(ids)})'>✓ Điểm danh tất cả có mặt</button><button type="button" class="btn secondary" onclick='editBookingGroup(${JSON.stringify(ids)})'>Sửa khung giờ</button></div></div>`;
+  const ids=g.students.map(x=>String(x.id));const cards=g.students.map(x=>{const a=attendanceForBooking(x.id),st=a.status||'Chưa điểm danh',color=st==='Có mặt'?'#15803d':st==='Vắng mặt'?'#dc2626':'#a16207';const linkedStudent=DB.students.find(s=>String(s.id)===String(x.studentId));const displayName=x.studentName||studentName(x.studentId);const displayCourse=x.course|| (linkedStudent?courseKeyForStudent(linkedStudent):'Học viên vãng lai');return `<div class="booking-detail-student"><b>${esc(displayName)}</b><small>${esc(displayCourse)}${x.bookingType==='special'?' · Vãng lai':''}</small><small style="color:${color};font-weight:700">${esc(st)}</small>${x.studentId?`<div class="actions" style="margin-top:6px;gap:4px"><button class="btn secondary" style="padding:5px 8px;font-size:11px" onclick="saveAttendance('${x.id}','Có mặt')">✓ Có mặt</button><button class="btn danger" style="padding:5px 8px;font-size:11px" onclick="saveAttendance('${x.id}','Vắng mặt')">✕ Vắng</button><button class="btn secondary" style="padding:5px 8px;font-size:11px" onclick="saveAttendance('${x.id}','Chưa điểm danh')">Đặt lại</button></div>`:'<small>Đặt cho học viên vãng lai · không liên kết hồ sơ</small>'}</div>`}).join('');const present=ids.filter(id=>attendanceForBooking(id).status==='Có mặt').length,absent=ids.filter(id=>attendanceForBooking(id).status==='Vắng mặt').length,pending=ids.length-present-absent;return `<div class="booking-detail-group admin-booking-group"><div class="booking-detail-time">${esc(fmtTimeVN(g.first.startTime))} – ${esc(fmtTimeVN(g.first.endTime))}${g.first.vehicle?' · Xe '+esc(g.first.vehicle):''} · ADMIN</div><div class="sub" style="margin-bottom:8px">Có mặt: ${present} · Vắng: ${absent} · Chưa điểm danh: ${pending}</div><div class="booking-detail-names">${cards}</div><div class="actions"><button type="button" class="btn" onclick='markGroupPresent(${JSON.stringify(ids)})'>✓ Điểm danh tất cả có mặt</button><button type="button" class="btn secondary" onclick='editBookingGroup(${JSON.stringify(ids)})'>Sửa khung giờ</button></div></div>`;
  }).join('');
  const noteHtml=notes.map(n=>`<div class="booking-detail-group ${n.type==='exam'?'examtag':'gradtag'}"><b>${esc(n.title|| (n.type==='exam'?'THI SÁT HẠCH':'THI TN'))}</b><div>${esc(n.content||'')}</div><button type="button" class="btn secondary" onclick="editCalendarNote('${n.id}')">Chỉnh sửa</button></div>`).join('');
  document.getElementById('bookingDayDetailContent').innerHTML=(noteHtml+events)||'<div class="empty">Ngày này chưa có lịch đặt xe.</div>';
@@ -804,6 +812,7 @@ function toggleAdminQuickSpecialMode(){
   document.getElementById('adminQuickBookingCourseHint').textContent='Nhập khóa hoặc chọn một khóa trong danh sách gợi ý để mở tìm kiếm học viên.';
   setAdminQuickNameEnabled(false);
  }
+ updateAdminQuickSaveState();
 }
 function adminQuickFindStudentsFromDirectory(result,typedCourse){
  const allStudents=DB.students||[];
@@ -854,6 +863,7 @@ function searchAdminQuickStudents(){
      return (an===q?0:an.startsWith(q)?1:2)-(bn===q?0:bn.startsWith(q)?1:2)||String(a.name).localeCompare(String(b.name),'vi');
     }).slice(0,10).map(student=>({student,otherCourses:false}));
    renderAdminQuickStudentRows(rows,false,seq);
+   updateAdminQuickSaveState();
    return;
   }
   // Dùng đúng API và cách tìm tên như trang đặt xe công khai; adminRunner giữ phiên ADMIN.
@@ -886,9 +896,18 @@ function chooseAdminQuickStudent(button){
 function closeAdminQuickBooking(){
  closeModal('adminQuickBookingModal');adminQuickBookingDate='';adminQuickSelectedStudentId='';
 }
+function updateAdminQuickSaveState(){
+ const special=document.getElementById('adminQuickBookingSpecialMode').checked;
+ const hasName=!!val('adminQuickBookingName').trim();
+ const hasTime=!!val('adminQuickBookingTime');
+ document.getElementById('adminQuickBookingSaveBtn').disabled=special?(!hasName||!hasTime):(!adminQuickSelectedStudentId||!hasTime);
+}
 function saveAdminQuickBooking(){
  const time=val('adminQuickBookingTime');
- if(!adminQuickSelectedStudentId){toast('Vui lòng chọn đúng học viên trong danh sách gợi ý.');return}
+ const special=document.getElementById('adminQuickBookingSpecialMode').checked;
+ const typedName=val('adminQuickBookingName').trim();
+ if(special&&!typedName){toast('Vui lòng nhập tên học viên vãng lai.');return}
+ if(!special&&!adminQuickSelectedStudentId){toast('Vui lòng chọn đúng học viên trong danh sách gợi ý.');return}
  if(!time){toast('Ngày này không còn khung giờ phù hợp.');return}
  const btn=document.getElementById('adminQuickBookingSaveBtn');
  if(btn.disabled)return;
@@ -901,7 +920,7 @@ function saveAdminQuickBooking(){
   toast('Đã đặt xe thành công');
  }).withFailureHandler(e=>{
   btn.disabled=false;btn.textContent='Đặt xe';renderAdminQuickBookingSlots();toast(e.message||String(e));
- }).createAdminQuickBooking({date:adminQuickBookingDate,startTime:time,studentId:adminQuickSelectedStudentId});
+ }).createAdminQuickBooking({date:adminQuickBookingDate,startTime:time,studentId:special?'':adminQuickSelectedStudentId,studentName:typedName,special:special});
 }
 
 let selectedBookingStudentIds=new Set();
@@ -997,7 +1016,7 @@ function val(id){return document.getElementById(id).value}
  <div class="field"><label>Giờ trống *</label><select id="adminQuickBookingTime" onchange="document.getElementById('adminQuickBookingSaveBtn').disabled=!adminQuickSelectedStudentId||!this.value"></select><small class="sub">Chỉ hiện khung giờ còn chỗ, theo quy định ngày thi và sức chứa hiện tại.</small></div>
  <div class="field"><label>Khóa học *</label><input id="adminQuickBookingCourse" maxlength="60" placeholder="Nhập khóa trước, ví dụ K73 hoặc C1-K73…" autocomplete="off" oninput="searchAdminQuickCourses()"><div id="adminQuickBookingCourseSuggestions" class="student-picker-list" style="display:none;max-height:150px;overflow:auto"></div><small class="sub" id="adminQuickBookingCourseHint">Nhập khóa hoặc chọn một khóa trong danh sách gợi ý để mở tìm kiếm học viên.</small></div>
  <div class="field" style="margin-top:2px"><label style="display:flex;align-items:center;gap:8px;font-weight:600"><input type="checkbox" id="adminQuickBookingSpecialMode" onchange="toggleAdminQuickSpecialMode()" style="width:17px;height:17px"> HV chuyển khóa, bảo lưu, thi lại</label><small class="sub">Chỉ bật mục này khi học viên chưa có khóa hiện tại hoặc cần đặt xe không theo khóa.</small></div>
- <div class="field"><label>Họ và tên học viên *</label><input id="adminQuickBookingName" maxlength="100" placeholder="Vui lòng nhập khóa trước" autocomplete="off" disabled class="input-locked" aria-disabled="true" oninput="searchAdminQuickStudents()"><div id="adminQuickBookingSuggestions" class="student-picker-list" style="display:none;max-height:180px;overflow:auto"></div><small class="sub" id="adminQuickBookingNameHint">Nhập khóa học trước để mở ô tìm tên. Chọn đúng học viên trong danh sách gợi ý.</small></div>
+ <div class="field"><label>Họ và tên học viên *</label><input id="adminQuickBookingName" maxlength="100" placeholder="Vui lòng nhập khóa trước" autocomplete="off" disabled class="input-locked" aria-disabled="true" oninput="searchAdminQuickStudents();updateAdminQuickSaveState()"><div id="adminQuickBookingSuggestions" class="student-picker-list" style="display:none;max-height:180px;overflow:auto"></div><small class="sub" id="adminQuickBookingNameHint">Nhập khóa học trước để mở ô tìm tên. Chọn đúng học viên trong danh sách gợi ý.</small></div>
  <div class="actions" style="justify-content:flex-end;margin-top:16px"><button type="button" class="btn secondary" onclick="closeAdminQuickBooking()">Hủy</button><button type="button" class="btn" id="adminQuickBookingSaveBtn" onclick="saveAdminQuickBooking()" disabled>Đặt xe</button></div>
 </div></div>
 <div class="modal-back" id="bookingModal" style="z-index:99999"><div class="modal">
