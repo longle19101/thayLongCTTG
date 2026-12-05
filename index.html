@@ -624,11 +624,16 @@ function latestPracticeDate(studentId){
   }
  });
  const studentNameKey=normalizeBookingMatchText(student.name);
- const studentCourseKeys=[student.course,courseKeyForStudent(student)].map(normalizeBookingMatchText).filter(Boolean);
+ const studentCourseKeys=new Set([
+  student.course,
+  courseKeyForStudent(student),
+  student.licenseClass+'-'+student.course,
+  student.licenseClass+' '+student.course
+ ].map(normalizeCourseInputClient).filter(Boolean));
  (DB.publicBookings||[]).forEach(x=>{
   if(normalizeBookingMatchText(x.studentName)!==studentNameKey)return;
-  const bookingCourseKey=normalizeBookingMatchText(x.course);
-  if(!bookingCourseKey||!studentCourseKeys.includes(bookingCourseKey))return;
+  const bookingCourseKey=normalizeCourseInputClient(x.course);
+  if(!bookingCourseKey||!studentCourseKeys.has(bookingCourseKey))return;
   const key=dashboardBookingDateKey(x.date);if(key)dates.push(key);
  });
  const upcoming=dates.filter(d=>d>=today).sort();
@@ -1203,7 +1208,7 @@ function renderPublicCalendar(data){
   const count=Object.entries(data.counts||{}).filter(([a])=>a.startsWith(k+'|')).reduce((n,[,v])=>n+v,0);
   const note=examNote||gradNote;
   const booked=(data.publicBookings||[]).filter(b=>b.date===k);
-  const bookedHtml=booked.slice(0,2).map(b=>`<div class="booking-event public-booking-tag">${esc(b.studentName)}${b.course?' · '+esc(b.course):''}</div>`).join('');
+  const bookedHtml=booked.slice(0,2).map(b=>`<div class="booking-event ${b.source==='admin'?'admin-booking-tag':'public-booking-tag'}">${esc(b.studentName)}${b.course?' · '+esc(b.course):''}${b.source==='admin'?' · ADMIN':''}</div>`).join('');
   const event=(note?`<div class="booking-event ${exam?'examtag':'gradtag'}">${esc(publicCalendarNoteLabel(note))}</div>`:'')+bookedHtml;
   html+=`<div class="booking-day ${d.getMonth()!==publicMonth.getMonth()?'muted':''} ${k<todayKey?'past':''} ${exam?'exam':''} ${grad?'graduation':''} ${k===publicSelectedDate?'selected':''}" onclick="selectPublicDate('${k}')"><div class="booking-day-num">${d.getDate()}</div>${event}<div class="sub">${exam?'Không đặt xe':count+' lượt đặt'}</div></div>`;
  }
@@ -1233,7 +1238,7 @@ function selectPublicDate(date){
   const startMinutes=Number(a.slice(0,2))*60+Number(a.slice(3,5));
   const timePassed=date===todayKey&&startMinutes<=nowMinutes;
   const closed=exam||pastDate||timePassed||count>=capacity;
-  const bookedNames=bookings.map(x=>x.studentName+(x.course?' · '+x.course:'')).join(' / ');
+  const bookedNames=bookings.map(x=>x.studentName+(x.course?' · '+x.course:'')+(x.source==='admin'?' · ADMIN':'')).join(' / ');
   const remaining=Math.max(0,capacity-count);
   const label=exam?'Ngày thi SH':pastDate?'Ngày đã qua':timePassed?'Đã qua giờ đặt':count?((bookedNames?('Đã đặt: '+bookedNames+' · '):'')+'Còn '+remaining+' chỗ'):('Còn '+remaining+' chỗ');
   return `<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:10px;opacity:${closed?'0.48':'1'}"><div><b>${a} – ${b}</b><div class="sub">${esc(label)}</div></div><button class="btn ${closed?'secondary':''}" ${closed?'disabled':''} onclick="openPublicBooking('${date}','${a}','${b}')">${closed?'Không khả dụng':'Đặt xe'}</button></div>`;
