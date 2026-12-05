@@ -738,7 +738,6 @@ function renderAdminQuickBookingSlots(){
 }
 function searchAdminQuickCourses(){
  adminQuickSelectedCourse='';adminQuickSelectedStudentId='';
- document.getElementById('adminQuickBookingName').value='';
  document.getElementById('adminQuickBookingSaveBtn').disabled=true;
  document.getElementById('adminQuickBookingSuggestions').style.display='none';
  document.getElementById('adminQuickBookingSuggestions').innerHTML='';
@@ -762,21 +761,28 @@ function chooseAdminQuickCourse(button){
 function searchAdminQuickStudents(){
  adminQuickSelectedStudentId='';
  document.getElementById('adminQuickBookingSaveBtn').disabled=true;
- const course=normalizeAdminSearchText(adminQuickSelectedCourse);
+ const typedCourse=normalizeAdminSearchText(val('adminQuickBookingCourse'));
+ const selectedCourse=normalizeAdminSearchText(adminQuickSelectedCourse);
+ const course=selectedCourse||typedCourse;
  const q=normalizeAdminSearchText(val('adminQuickBookingName'));
  const box=document.getElementById('adminQuickBookingSuggestions');
  if(q.length<2||!course){box.style.display='none';box.innerHTML='';return}
  const all=(DB.students||[]).filter(s=>normalizeAdminSearchText(s.name).includes(q));
- const same=all.filter(s=>normalizeAdminSearchText(courseKeyForStudent(s))===course);
- const other=all.filter(s=>normalizeAdminSearchText(courseKeyForStudent(s))!==course);
+ // Cho phép nhập K73 để khớp cả hồ sơ lưu K73 lẫn mã ghép như C1-K73.
+ const belongsToCourse=s=>{
+  const studentCourse=normalizeAdminSearchText(courseKeyForStudent(s));
+  return studentCourse===course || studentCourse.endsWith(course) || course.endsWith(studentCourse);
+ };
+ const same=all.filter(belongsToCourse);
+ const other=all.filter(s=>!belongsToCourse(s));
  const rank=list=>list.sort((a,b)=>{
   const an=normalizeAdminSearchText(a.name),bn=normalizeAdminSearchText(b.name);
   return (an===q?0:an.startsWith(q)?1:2)-(bn===q?0:bn.startsWith(q)?1:2)||String(a.name).localeCompare(String(b.name),'vi');
  }).slice(0,10);
  const matches=rank(same),otherMatches=rank(other);
  const list=matches.length?matches:otherMatches;
- const intro=!matches.length&&otherMatches.length?'<div class="sub" style="padding:8px">Không thấy tên trong khóa đã chọn. Có kết quả ở khóa khác; hãy chọn đúng hồ sơ để hệ thống tự đổi khóa.</div>':'';
- box.innerHTML=intro+(list.map(s=>`<button type="button" class="student-picker-option" style="width:100%;text-align:left;border:0;background:transparent;cursor:pointer" data-id="${esc(s.id)}" data-name="${esc(s.name)}" data-course="${esc(courseKeyForStudent(s))}" onclick="chooseAdminQuickStudent(this)"><b>${esc(s.name)}</b><small style="display:block">${esc(courseKeyForStudent(s))}${s.code?' · '+esc(s.code):''}${!matches.length?' · Khác khóa đã chọn':''}</small></button>`).join('')||'<div class="sub" style="padding:8px">Không tìm thấy học viên phù hợp. Kiểm tra lại tên hoặc khóa.</div>');
+ const intro=!matches.length&&otherMatches.length?'<div class="sub" style="padding:8px">Không thấy tên trong khóa đã nhập. Có kết quả ở khóa khác; hãy chọn đúng hồ sơ để hệ thống tự điền khóa.</div>':'';
+ box.innerHTML=intro+(list.map(s=>`<button type="button" class="student-picker-option" style="width:100%;text-align:left;border:0;background:transparent;cursor:pointer" data-id="${esc(s.id)}" data-name="${esc(s.name)}" data-course="${esc(courseKeyForStudent(s))}" onclick="chooseAdminQuickStudent(this)"><b>${esc(s.name)}</b><small style="display:block">${esc(courseKeyForStudent(s))}${s.code?' · '+esc(s.code):''}${!matches.length?' · Khác khóa đã nhập':''}</small></button>`).join('')||'<div class="sub" style="padding:8px">Không tìm thấy học viên phù hợp. Kiểm tra lại tên hoặc khóa.</div>');
  box.style.display='block';
 }
 function chooseAdminQuickStudent(button){
@@ -903,7 +909,7 @@ function val(id){return document.getElementById(id).value}
 <div class="modal-back" id="adminQuickBookingModal" style="z-index:100002"><div class="modal" style="max-width:460px">
  <div class="modal-head"><div><h2>Đặt xe nhanh</h2><div class="sub" id="adminQuickBookingDateLabel"></div></div><button type="button" class="close" onclick="closeAdminQuickBooking()">✕</button></div>
  <div class="field"><label>Giờ trống *</label><select id="adminQuickBookingTime" onchange="document.getElementById('adminQuickBookingSaveBtn').disabled=!adminQuickSelectedStudentId||!this.value"></select><small class="sub">Chỉ hiện khung giờ còn chỗ, theo quy định ngày thi và sức chứa hiện tại.</small></div>
- <div class="field"><label>Khóa học *</label><input id="adminQuickBookingCourse" maxlength="60" placeholder="Gõ mã khóa, ví dụ K73 hoặc C1-K73…" autocomplete="off" oninput="searchAdminQuickCourses()"><div id="adminQuickBookingCourseSuggestions" class="student-picker-list" style="display:none;max-height:150px;overflow:auto"></div><small class="sub">Chọn khóa học trong danh sách gợi ý.</small></div>
+ <div class="field"><label>Khóa học *</label><input id="adminQuickBookingCourse" maxlength="60" placeholder="Gõ mã khóa, ví dụ K73 hoặc C1-K73…" autocomplete="off" oninput="searchAdminQuickCourses()"><div id="adminQuickBookingCourseSuggestions" class="student-picker-list" style="display:none;max-height:150px;overflow:auto"></div><small class="sub">Có thể chọn khóa trong danh sách gợi ý hoặc nhập mã khóa rồi gõ tên học viên.</small></div>
  <div class="field"><label>Họ và tên học viên *</label><input id="adminQuickBookingName" maxlength="100" placeholder="Gõ tên có dấu hoặc không dấu…" autocomplete="off" oninput="searchAdminQuickStudents()"><div id="adminQuickBookingSuggestions" class="student-picker-list" style="display:none;max-height:180px;overflow:auto"></div><small class="sub">Chọn đúng học viên trong danh sách gợi ý để liên kết với hồ sơ. Nếu không có trong khóa đã chọn, hệ thống sẽ gợi ý kết quả ở khóa khác.</small></div>
  <div class="actions" style="justify-content:flex-end;margin-top:16px"><button type="button" class="btn secondary" onclick="closeAdminQuickBooking()">Hủy</button><button type="button" class="btn" id="adminQuickBookingSaveBtn" onclick="saveAdminQuickBooking()" disabled>Đặt xe</button></div>
 </div></div>
