@@ -697,21 +697,45 @@ function editPublicBooking(id){const b=(DB.publicBookings||[]).find(x=>String(x.
 function removePublicBooking(id){const b=(DB.publicBookings||[]).find(x=>String(x.id)===String(id));if(!b||!confirm('Xóa lượt đặt của '+b.studentName+'?'))return;adminRunner.withSuccessHandler(()=>{DB.publicBookings=DB.publicBookings.filter(x=>String(x.id)!==String(id));renderAll();openBookingDayDetail(String(b.date).slice(0,10));toast('Đã xóa lượt đặt công khai')}).withFailureHandler(e=>toast(e.message||String(e))).deletePublicBooking(id)}
 
 let adminQuickBookingDate='',adminQuickSelectedStudentId='',adminQuickSelectedCourse='';
+let adminQuickSuggestTimer=null,adminQuickSuggestSeq=0;
 function adminQuickCourses(){
  return [...new Set((DB.students||[]).map(s=>courseKeyForStudent(s)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'vi',{numeric:true,sensitivity:'base'}));
+}
+function setAdminQuickNameEnabled(enabled){
+ const input=document.getElementById('adminQuickBookingName');
+ if(!input)return;
+ input.disabled=!enabled;
+ input.classList.toggle('input-locked',!enabled);
+ input.setAttribute('aria-disabled',enabled?'false':'true');
+ input.placeholder=enabled?'Gõ ít nhất 2 ký tự để tìm tên đúng':'Vui lòng nhập khóa trước hoặc bật mục HV chuyển khóa, bảo lưu, thi lại';
+ if(!enabled){
+  input.value='';adminQuickSelectedStudentId='';
+  const box=document.getElementById('adminQuickBookingSuggestions');
+  if(box){box.style.display='none';box.innerHTML='';}
+ }
+ const hint=document.getElementById('adminQuickBookingNameHint');
+ if(hint)hint.textContent=enabled
+  ?(document.getElementById('adminQuickBookingSpecialMode').checked
+    ?'Đang tìm học viên không cần khóa. Chọn đúng hồ sơ trong danh sách gợi ý.'
+    :'Chọn đúng học viên trong danh sách gợi ý để liên kết với hồ sơ.')
+  :'Nhập khóa học trước để mở ô tìm tên. Chọn đúng học viên trong danh sách gợi ý.';
 }
 function openAdminQuickBooking(date){
  adminQuickBookingDate=String(date||dateKeyLocal(new Date())).slice(0,10);
  adminQuickSelectedStudentId='';adminQuickSelectedCourse='';
  document.getElementById('adminQuickBookingDateLabel').textContent=fmtDateVN(adminQuickBookingDate);
  document.getElementById('adminQuickBookingCourse').value='';
- document.getElementById('adminQuickBookingName').value='';
+ document.getElementById('adminQuickBookingSpecialMode').checked=false;
+ document.getElementById('adminQuickBookingCourse').disabled=false;
  document.getElementById('adminQuickBookingCourseSuggestions').innerHTML='';
  document.getElementById('adminQuickBookingCourseSuggestions').style.display='none';
  document.getElementById('adminQuickBookingSuggestions').innerHTML='';
  document.getElementById('adminQuickBookingSuggestions').style.display='none';
  document.getElementById('adminQuickBookingTime').innerHTML='';
  document.getElementById('adminQuickBookingSaveBtn').disabled=true;
+ setAdminQuickNameEnabled(false);
+ const courseHint=document.getElementById('adminQuickBookingCourseHint');
+ if(courseHint)courseHint.textContent='Nhập khóa hoặc chọn một khóa trong danh sách gợi ý để mở tìm kiếm học viên.';
  renderAdminQuickBookingSlots();
  closeModal('bookingDayDetailModal');closeModal('dayActionModal');openModal('adminQuickBookingModal');
 }
@@ -741,11 +765,16 @@ function searchAdminQuickCourses(){
  document.getElementById('adminQuickBookingSaveBtn').disabled=true;
  document.getElementById('adminQuickBookingSuggestions').style.display='none';
  document.getElementById('adminQuickBookingSuggestions').innerHTML='';
- const q=normalizeAdminSearchText(val('adminQuickBookingCourse'));
+ const raw=val('adminQuickBookingCourse').trim();
+ const special=document.getElementById('adminQuickBookingSpecialMode').checked;
+ setAdminQuickNameEnabled(special||raw.length>0);
+ const hint=document.getElementById('adminQuickBookingCourseHint');
+ if(hint)hint.textContent=raw?'Hệ thống sẽ tìm theo khóa bạn vừa nhập; có thể chọn kết quả gợi ý bên dưới.':'Nhập khóa hoặc chọn một khóa trong danh sách gợi ý để mở tìm kiếm học viên.';
+ const q=normalizeAdminSearchText(raw);
  const box=document.getElementById('adminQuickBookingCourseSuggestions');
- if(!q){box.style.display='none';box.innerHTML='';return}
+ if(!q||special){box.style.display='none';box.innerHTML='';return}
  const list=adminQuickCourses().filter(c=>normalizeAdminSearchText(c).includes(q)).slice(0,10);
- box.innerHTML=list.map(c=>`<button type="button" class="student-picker-option" style="width:100%;text-align:left;border:0;background:transparent;cursor:pointer" data-course="${esc(c)}" onclick="chooseAdminQuickCourse(this)"><b>${esc(c)}</b></button>`).join('')||'<div class="sub" style="padding:8px">Không tìm thấy khóa phù hợp.</div>';
+ box.innerHTML=list.map(c=>`<button type="button" class="student-picker-option" style="width:100%;text-align:left;border:0;background:transparent;cursor:pointer" data-course="${esc(c)}" onclick="chooseAdminQuickCourse(this)"><b>${esc(c)}</b></button>`).join('')||'<div class="sub" style="padding:8px">Không tìm thấy khóa phù hợp. Bạn vẫn có thể tìm học viên theo khóa vừa nhập.</div>';
  box.style.display='block';
 }
 function chooseAdminQuickCourse(button){
@@ -754,41 +783,98 @@ function chooseAdminQuickCourse(button){
  document.getElementById('adminQuickBookingCourseSuggestions').style.display='none';
  adminQuickSelectedStudentId='';
  document.getElementById('adminQuickBookingName').value='';
+ setAdminQuickNameEnabled(true);
+ document.getElementById('adminQuickBookingSaveBtn').disabled=true;
+}
+function toggleAdminQuickSpecialMode(){
+ const special=document.getElementById('adminQuickBookingSpecialMode').checked;
+ const course=document.getElementById('adminQuickBookingCourse');
+ adminQuickSelectedStudentId='';adminQuickSelectedCourse='';
+ document.getElementById('adminQuickBookingSaveBtn').disabled=true;
+ document.getElementById('adminQuickBookingCourseSuggestions').style.display='none';
  document.getElementById('adminQuickBookingSuggestions').style.display='none';
  document.getElementById('adminQuickBookingSuggestions').innerHTML='';
- document.getElementById('adminQuickBookingSaveBtn').disabled=true;
+ if(special){
+  course.value='';course.disabled=true;
+  document.getElementById('adminQuickBookingCourseHint').textContent='Chế độ đặc biệt: không cần nhập khóa học.';
+  setAdminQuickNameEnabled(true);
+ }else{
+  course.disabled=false;
+  course.value='';
+  document.getElementById('adminQuickBookingCourseHint').textContent='Nhập khóa hoặc chọn một khóa trong danh sách gợi ý để mở tìm kiếm học viên.';
+  setAdminQuickNameEnabled(false);
+ }
+}
+function adminQuickFindStudentsFromDirectory(result,typedCourse){
+ const allStudents=DB.students||[];
+ const normalizeName=value=>normalizeAdminSearchText(value);
+ const normalizeCourse=value=>normalizeCourseInputClient(value);
+ const toRows=(items,otherCourses)=>{
+  const rows=[];
+  (items||[]).forEach(item=>{
+   const targetName=normalizeName(item.name),targetCourse=normalizeCourse(item.course||typedCourse);
+   const candidates=allStudents.filter(s=>normalizeName(s.name)===targetName&&normalizeCourse(courseKeyForStudent(s))===targetCourse);
+   candidates.forEach(s=>rows.push({student:s,otherCourses}));
+  });
+  return rows;
+ };
+ const matches=toRows(result&&result.matches,false);
+ const others=toRows(result&&result.otherMatches,true);
+ return matches.length?matches:others;
+}
+function renderAdminQuickStudentRows(rows,otherCourses,seq){
+ const box=document.getElementById('adminQuickBookingSuggestions');
+ if(seq!==adminQuickSuggestSeq)return;
+ if(!rows.length){
+  box.innerHTML='<div class="sub" style="padding:8px">Không tìm thấy hồ sơ. Vui lòng kiểm tra khóa/tên hoặc liên hệ người quản lý để bổ sung hồ sơ.</div>';
+ }else{
+  const intro=otherCourses?'<div class="sub" style="padding:8px">Không thấy tên trong khóa đã nhập. Có kết quả ở khóa khác; hãy chọn đúng hồ sơ để hệ thống tự điền khóa.</div>':'';
+  box.innerHTML=intro+rows.map(({student})=>`<button type="button" class="student-picker-option" style="width:100%;text-align:left;border:0;background:transparent;cursor:pointer" data-id="${esc(student.id)}" data-name="${esc(student.name)}" data-course="${esc(courseKeyForStudent(student))}" onclick="chooseAdminQuickStudent(this)"><b>${esc(student.name)}</b><small style="display:block">${esc(courseKeyForStudent(student))}${student.code?' · '+esc(student.code):''}${otherCourses?' · Khác khóa đã nhập':''}</small></button>`).join('');
+ }
+ box.style.display='block';
 }
 function searchAdminQuickStudents(){
  adminQuickSelectedStudentId='';
  document.getElementById('adminQuickBookingSaveBtn').disabled=true;
- const typedCourse=normalizeAdminSearchText(val('adminQuickBookingCourse'));
- const selectedCourse=normalizeAdminSearchText(adminQuickSelectedCourse);
- const course=selectedCourse||typedCourse;
- const q=normalizeAdminSearchText(val('adminQuickBookingName'));
+ clearTimeout(adminQuickSuggestTimer);
+ const special=document.getElementById('adminQuickBookingSpecialMode').checked;
+ const courseRaw=document.getElementById('adminQuickBookingCourse').value.trim();
+ const course=normalizeCourseInputClient(adminQuickSelectedCourse||courseRaw);
+ const query=document.getElementById('adminQuickBookingName').value.trim();
  const box=document.getElementById('adminQuickBookingSuggestions');
- if(q.length<2||!course){box.style.display='none';box.innerHTML='';return}
- const all=(DB.students||[]).filter(s=>normalizeAdminSearchText(s.name).includes(q));
- // Cho phép nhập K73 để khớp cả hồ sơ lưu K73 lẫn mã ghép như C1-K73.
- const belongsToCourse=s=>{
-  const studentCourse=normalizeAdminSearchText(courseKeyForStudent(s));
-  return studentCourse===course || studentCourse.endsWith(course) || course.endsWith(studentCourse);
- };
- const same=all.filter(belongsToCourse);
- const other=all.filter(s=>!belongsToCourse(s));
- const rank=list=>list.sort((a,b)=>{
-  const an=normalizeAdminSearchText(a.name),bn=normalizeAdminSearchText(b.name);
-  return (an===q?0:an.startsWith(q)?1:2)-(bn===q?0:bn.startsWith(q)?1:2)||String(a.name).localeCompare(String(b.name),'vi');
- }).slice(0,10);
- const matches=rank(same),otherMatches=rank(other);
- const list=matches.length?matches:otherMatches;
- const intro=!matches.length&&otherMatches.length?'<div class="sub" style="padding:8px">Không thấy tên trong khóa đã nhập. Có kết quả ở khóa khác; hãy chọn đúng hồ sơ để hệ thống tự điền khóa.</div>':'';
- box.innerHTML=intro+(list.map(s=>`<button type="button" class="student-picker-option" style="width:100%;text-align:left;border:0;background:transparent;cursor:pointer" data-id="${esc(s.id)}" data-name="${esc(s.name)}" data-course="${esc(courseKeyForStudent(s))}" onclick="chooseAdminQuickStudent(this)"><b>${esc(s.name)}</b><small style="display:block">${esc(courseKeyForStudent(s))}${s.code?' · '+esc(s.code):''}${!matches.length?' · Khác khóa đã nhập':''}</small></button>`).join('')||'<div class="sub" style="padding:8px">Không tìm thấy học viên phù hợp. Kiểm tra lại tên hoặc khóa.</div>');
- box.style.display='block';
+ const seq=++adminQuickSuggestSeq;
+ if(query.length<2||(!special&&!course)){box.style.display='none';box.innerHTML='';return}
+ box.innerHTML='<div class="sub" style="padding:8px">Đang tìm tên học viên…</div>';box.style.display='block';
+ adminQuickSuggestTimer=setTimeout(()=>{
+  if(special){
+   const q=normalizeAdminSearchText(query);
+   const rows=(DB.students||[]).filter(s=>normalizeAdminSearchText(s.name).includes(q))
+    .sort((a,b)=>{
+     const an=normalizeAdminSearchText(a.name),bn=normalizeAdminSearchText(b.name);
+     return (an===q?0:an.startsWith(q)?1:2)-(bn===q?0:bn.startsWith(q)?1:2)||String(a.name).localeCompare(String(b.name),'vi');
+    }).slice(0,10).map(student=>({student,otherCourses:false}));
+   renderAdminQuickStudentRows(rows,false,seq);
+   return;
+  }
+  // Dùng đúng API và cách tìm tên như trang đặt xe công khai; adminRunner giữ phiên ADMIN.
+  adminRunner.withSuccessHandler(result=>{
+   if(seq!==adminQuickSuggestSeq)return;
+   const matches=Array.isArray(result&&result.matches)?result.matches:[];
+   const other=Array.isArray(result&&result.otherMatches)?result.otherMatches:[];
+   const selected=matches.length?matches:other;
+   const rows=adminQuickFindStudentsFromDirectory({matches:selected,otherMatches:[]},courseRaw);
+   renderAdminQuickStudentRows(rows,!matches.length&&other.length>0,seq);
+  }).withFailureHandler(e=>{
+   if(seq!==adminQuickSuggestSeq)return;
+   box.innerHTML='<div class="sub" style="padding:8px">Tạm thời chưa tải được gợi ý. Vui lòng thử lại sau vài giây.</div>';
+   box.style.display='block';
+  }).searchPublicStudents(course,query);
+ },100);
 }
 function chooseAdminQuickStudent(button){
  adminQuickSelectedStudentId=String(button.dataset.id||'');
  const actualCourse=String(button.dataset.course||'');
- if(actualCourse){
+ if(actualCourse&&!document.getElementById('adminQuickBookingSpecialMode').checked){
   adminQuickSelectedCourse=actualCourse;
   document.getElementById('adminQuickBookingCourse').value=actualCourse;
  }
@@ -909,8 +995,9 @@ function val(id){return document.getElementById(id).value}
 <div class="modal-back" id="adminQuickBookingModal" style="z-index:100002"><div class="modal" style="max-width:460px">
  <div class="modal-head"><div><h2>Đặt xe nhanh</h2><div class="sub" id="adminQuickBookingDateLabel"></div></div><button type="button" class="close" onclick="closeAdminQuickBooking()">✕</button></div>
  <div class="field"><label>Giờ trống *</label><select id="adminQuickBookingTime" onchange="document.getElementById('adminQuickBookingSaveBtn').disabled=!adminQuickSelectedStudentId||!this.value"></select><small class="sub">Chỉ hiện khung giờ còn chỗ, theo quy định ngày thi và sức chứa hiện tại.</small></div>
- <div class="field"><label>Khóa học *</label><input id="adminQuickBookingCourse" maxlength="60" placeholder="Gõ mã khóa, ví dụ K73 hoặc C1-K73…" autocomplete="off" oninput="searchAdminQuickCourses()"><div id="adminQuickBookingCourseSuggestions" class="student-picker-list" style="display:none;max-height:150px;overflow:auto"></div><small class="sub">Có thể chọn khóa trong danh sách gợi ý hoặc nhập mã khóa rồi gõ tên học viên.</small></div>
- <div class="field"><label>Họ và tên học viên *</label><input id="adminQuickBookingName" maxlength="100" placeholder="Gõ tên có dấu hoặc không dấu…" autocomplete="off" oninput="searchAdminQuickStudents()"><div id="adminQuickBookingSuggestions" class="student-picker-list" style="display:none;max-height:180px;overflow:auto"></div><small class="sub">Chọn đúng học viên trong danh sách gợi ý để liên kết với hồ sơ. Nếu không có trong khóa đã chọn, hệ thống sẽ gợi ý kết quả ở khóa khác.</small></div>
+ <div class="field"><label>Khóa học *</label><input id="adminQuickBookingCourse" maxlength="60" placeholder="Nhập khóa trước, ví dụ K73 hoặc C1-K73…" autocomplete="off" oninput="searchAdminQuickCourses()"><div id="adminQuickBookingCourseSuggestions" class="student-picker-list" style="display:none;max-height:150px;overflow:auto"></div><small class="sub" id="adminQuickBookingCourseHint">Nhập khóa hoặc chọn một khóa trong danh sách gợi ý để mở tìm kiếm học viên.</small></div>
+ <div class="field" style="margin-top:2px"><label style="display:flex;align-items:center;gap:8px;font-weight:600"><input type="checkbox" id="adminQuickBookingSpecialMode" onchange="toggleAdminQuickSpecialMode()" style="width:17px;height:17px"> HV chuyển khóa, bảo lưu, thi lại</label><small class="sub">Chỉ bật mục này khi học viên chưa có khóa hiện tại hoặc cần đặt xe không theo khóa.</small></div>
+ <div class="field"><label>Họ và tên học viên *</label><input id="adminQuickBookingName" maxlength="100" placeholder="Vui lòng nhập khóa trước" autocomplete="off" disabled class="input-locked" aria-disabled="true" oninput="searchAdminQuickStudents()"><div id="adminQuickBookingSuggestions" class="student-picker-list" style="display:none;max-height:180px;overflow:auto"></div><small class="sub" id="adminQuickBookingNameHint">Nhập khóa học trước để mở ô tìm tên. Chọn đúng học viên trong danh sách gợi ý.</small></div>
  <div class="actions" style="justify-content:flex-end;margin-top:16px"><button type="button" class="btn secondary" onclick="closeAdminQuickBooking()">Hủy</button><button type="button" class="btn" id="adminQuickBookingSaveBtn" onclick="saveAdminQuickBooking()" disabled>Đặt xe</button></div>
 </div></div>
 <div class="modal-back" id="bookingModal" style="z-index:99999"><div class="modal">
