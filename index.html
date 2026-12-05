@@ -177,7 +177,7 @@
   <div class="field"><label>Nhập lại mật khẩu mới</label><input id="adminResetConfirmPassword" type="password" autocomplete="new-password"></div>
   <div class="actions" style="justify-content:flex-end"><button class="btn secondary" onclick="closePublicModal('adminResetModal')">Hủy</button><button class="btn" onclick="submitAdminPasswordReset()">Đặt lại mật khẩu</button></div>
 </div></div>
-<div class="modal-back" id="publicNameModal"><div class="modal" style="max-width:420px"><div class="modal-head"><h2>Thông tin đặt xe</h2><button class="close" onclick="closePublicModal('publicNameModal')">✕</button></div><p id="publicChosenText" class="sub"></p><div class="field"><label>Khóa học</label><input id="publicStudentCourse" maxlength="60" placeholder="Ví dụ: K73, C1-K73 hoặc C1K73" oninput="handlePublicCourseInput()"><small id="publicCourseHint" class="sub">Có thể nhập K73 hoặc C1-K73.</small></div><div class="field"><label>Họ và tên học viên</label><input id="publicStudentName" class="input-locked" maxlength="100" placeholder="Vui lòng nhập khóa trước" autocomplete="off" readonly aria-disabled="true" onclick="showCourseRequiredNotice()" onfocus="showCourseRequiredNotice()" oninput="handlePublicNameInput()"><div id="publicNameSuggestions" class="student-picker-list" style="display:none;max-height:180px;overflow:auto"></div><small class="sub" id="publicNameHelp">Chọn tên trong danh sách gợi ý để hạn chế sai chính tả.</small></div><div class="actions" style="justify-content:flex-end"><button class="btn secondary" onclick="closePublicModal('publicNameModal')">Hủy</button><button class="btn" onclick="confirmPublicName()">Tiếp tục</button></div></div></div>
+<div class="modal-back" id="publicNameModal"><div class="modal" style="max-width:420px"><div class="modal-head"><h2>Thông tin đặt xe</h2><button class="close" onclick="closePublicModal('publicNameModal')">✕</button></div><p id="publicChosenText" class="sub"></p><div class="field"><label>Khóa học</label><input id="publicStudentCourse" maxlength="60" placeholder="Ví dụ: K73, C1-K73 hoặc C1K73" oninput="handlePublicCourseInput()"><small id="publicCourseHint" class="sub">Có thể nhập K73 hoặc C1-K73.</small></div><div class="field"><label>Họ và tên học viên</label><input id="publicStudentName" class="input-locked" maxlength="100" placeholder="Vui lòng nhập khóa trước" autocomplete="off" disabled aria-disabled="true" oninput="handlePublicNameInput()"><div id="publicNameSuggestions" class="student-picker-list" style="display:none;max-height:180px;overflow:auto"></div><small class="sub" id="publicNameHelp">Chọn tên trong danh sách gợi ý để hạn chế sai chính tả.</small></div><div class="actions" style="justify-content:flex-end"><button class="btn secondary" onclick="closePublicModal('publicNameModal')">Hủy</button><button class="btn" onclick="confirmPublicName()">Tiếp tục</button></div></div></div>
 <div class="modal-back" id="publicConfirmModal"><div class="modal" style="max-width:420px"><div class="modal-head"><h2>Xác nhận đặt xe</h2><button class="close" onclick="closePublicModal('publicConfirmModal')">✕</button></div><p id="publicConfirmText" style="font-weight:650"></p><div class="actions" style="justify-content:flex-end"><button class="btn secondary" onclick="closePublicModal('publicConfirmModal')">Quay lại</button><button class="btn" id="publicConfirmSubmitBtn" onclick="submitPublicBooking()">Xác nhận đặt</button></div></div></div>
 <div class="app" style="display:none">
   <aside class="side">
@@ -1007,14 +1007,10 @@ function normalizeCourseInputClient(value){
  const raw=String(value||'').trim().toUpperCase(),m=raw.match(/K\s*[-_\s]?\s*(\d+)/i);
  return m?'K'+m[1]:raw.replace(/[^A-Z0-9]/g,'');
 }
-function showCourseRequiredNotice(){
- const course=document.getElementById('publicStudentCourse').value.trim();
- if(!course)publicToast('Vui lòng nhập khóa trước khi nhập họ tên học viên.');
-}
 function setPublicNameFieldEnabled(enabled){
  const input=document.getElementById('publicStudentName');
  if(!input)return;
- input.readOnly=!enabled;
+ input.disabled=!enabled;
  input.classList.toggle('input-locked',!enabled);
  input.setAttribute('aria-disabled',enabled?'false':'true');
  input.placeholder=enabled?'Gõ ít nhất 2 ký tự để tìm tên đúng':'Vui lòng nhập khóa trước';
