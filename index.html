@@ -510,13 +510,19 @@ function renderHistory(){
    courseStats.get(key).hours+=Number(x.hours||0);
  });
  let commission=0,commissionDetails=[];
- courseStats.forEach((v,key)=>{
-   const avg=v.students?v.hours/v.students:0;
-   // Mốc biên: 3.5 thuộc bậc 35.000; 4.0 vẫn thuộc bậc 35.000.
-   const rate=avg<3?0:avg<3.5?30000:avg<=4?35000:40000;
-   commission+=v.hours*rate;
-   commissionDetails.push(key+': '+fmtHoursVN(avg)+'/HV · '+rate.toLocaleString('vi-VN')+' đ/giờ');
- });
+ const rateForAverage=avg=>avg<3?0:avg<3.5?30000:avg<=4?35000:40000;
+ if(selectedHistoryCourses.size>1){
+   const combined=[...courseStats.values()].reduce((a,v)=>({students:a.students+v.students,hours:a.hours+v.hours}),{students:0,hours:0});
+   const avg=combined.students?combined.hours/combined.students:0,rate=rateForAverage(avg);
+   commission=combined.hours*rate;
+   commissionDetails.push('Gộp '+selectedHistoryCourses.size+' khóa: '+fmtHoursVN(avg)+'/HV · '+rate.toLocaleString('vi-VN')+' đ/giờ');
+ }else{
+   courseStats.forEach((v,key)=>{
+     const avg=v.students?v.hours/v.students:0,rate=rateForAverage(avg);
+     commission+=v.hours*rate;
+     commissionDetails.push(key+': '+fmtHoursVN(avg)+'/HV · '+rate.toLocaleString('vi-VN')+' đ/giờ');
+   });
+ }
  document.getElementById('historyRevenue').textContent=revenue.toLocaleString('vi-VN')+' đ';
  document.getElementById('historyCommission').textContent=commission.toLocaleString('vi-VN')+' đ';
  document.getElementById('historyCommissionRate').textContent=commissionDetails.length?commissionDetails.join(' | '):'Không có học viên trong bộ lọc';
@@ -640,8 +646,16 @@ function normalizeVietnameseSearch(value){
    .replace(/[đĐ]/g,'d').toLocaleLowerCase('vi').replace(/\s+/g,' ').trim();
 }
 function matchesVietnameseSearch(fields,query){
- const q=normalizeVietnameseSearch(query);
- return !q || fields.some(v=>normalizeVietnameseSearch(v).includes(q));
+ const raw=String(query||'').trim();
+ if(!raw)return true;
+ // Nếu người dùng gõ dấu, giữ dấu để lọc đúng cách viết; nếu không dấu, tìm không phân biệt dấu.
+ const hasVietnameseMark=/[À-ỹđĐ]/i.test(raw);
+ if(hasVietnameseMark){
+  const q=raw.normalize('NFC').toLocaleLowerCase('vi').replace(/\s+/g,' ').trim();
+  return fields.some(v=>String(v||'').normalize('NFC').toLocaleLowerCase('vi').includes(q));
+ }
+ const q=normalizeVietnameseSearch(raw);
+ return fields.some(v=>normalizeVietnameseSearch(v).includes(q));
 }
 
 function dashboardBookingDateKey(value){
@@ -705,8 +719,38 @@ function bookingIsOverdue(b){const d=String(b.date||'').slice(0,10),t=String(b.e
 function pendingAttendanceBookings(){const admin=(DB.bookings||[]).filter(b=>bookingIsOverdue(b)&&attendanceForBooking(b.id).status==='Chưa điểm danh').map(b=>({...b,_public:false}));const pub=(DB.publicBookings||[]).filter(b=>bookingIsOverdue(b)&&attendanceForPublicBooking(b).status!=='Có mặt').map(b=>({...b,_public:true}));return admin.concat(pub)}
 function renderAttendanceReminder(){const el=document.getElementById('attendanceReminder');if(!el)return;const rows=pendingAttendanceBookings();el.innerHTML=rows.length?`<div class="notice" style="border-left:4px solid #f59e0b;background:#fffbeb"><b>⚠ Cần kiểm tra điểm danh: ${rows.length} học viên</b><div style="margin-top:6px;display:grid;gap:5px">${rows.map((b,i)=>`<button type="button" class="btn secondary" style="display:block;width:100%;text-align:left;padding:8px 10px" onclick="goToAttendanceReminder('${String(b.date||'').slice(0,10)}')"><b>${esc(b._public?b.studentName:bookingStudentName(b))}</b> · ${esc(b.course||'')}<br><small>${fmtDateVN(b.date)} · ${fmtTimeVN(b.startTime)}–${fmtTimeVN(b.endTime)} · ${b._public?'Link học viên':'ADMIN'}</small></button>`).join('')}</div><small>Chạm vào một học viên để mở đúng ngày đặt xe và xử lý điểm danh.</small></div>`:''}
 function goToAttendanceReminder(date){const key=String(date||'').slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(key))return;goToPublicBookingDate(key)}
-function saveAttendance(bookingId,status){adminRunner.withSuccessHandler(data=>{DB=data;renderAll();const admin=(DB.bookings||[]).find(b=>String(b.id)===String(bookingId));const pub=(DB.publicBookings||[]).find(b=>String(b.id)===String(bookingId));const key=(admin||pub||{}).date;if(key)openBookingDayDetail(String(key).slice(0,10));toast(status==='Chưa điểm danh'?'Đã xóa xác nhận điểm danh thủ công':'Đã cập nhật điểm danh')}).withFailureHandler(e=>toast(e.message||String(e))).saveBookingAttendance({bookingId,status})}
-function markGroupPresent(ids){const todo=ids.filter(id=>attendanceForBooking(id).status!=='Có mặt');if(!todo.length){toast('Tất cả học viên trong khung giờ đã có mặt');return}let i=0;const next=()=>{if(i>=todo.length){adminRunner.withSuccessHandler(data=>{DB=data;renderAll();const b=(DB.bookings||[]).find(x=>String(x.id)===String(todo[0]));if(b)openBookingDayDetail(String(b.date).slice(0,10));toast('Đã điểm danh có mặt cho '+todo.length+' học viên')}).getData();return}adminRunner.withSuccessHandler(()=>{i++;next()}).withFailureHandler(e=>toast(e.message||String(e))).saveBookingAttendance({bookingId:todo[i],status:'Có mặt'})};next()}
+function applyAttendanceResult(result){
+ if(!result)return;
+ DB.attendance=DB.attendance||[];
+ const apply=entry=>{
+  if(entry.removed){DB.attendance=DB.attendance.filter(a=>String(a.bookingId)!==String(entry.bookingId));return}
+  const rec=entry.attendance;if(!rec)return;
+  DB.attendance=DB.attendance.filter(a=>String(a.bookingId)!==String(rec.bookingId));DB.attendance.push(rec);
+ };
+ if(Array.isArray(result.results))result.results.forEach(apply);
+ else if(result.attendance||result.removed)apply({bookingId:result.bookingId,attendance:result.attendance,removed:result.removed});
+}
+function refreshBookingDayFor(bookingId){
+ const admin=(DB.bookings||[]).find(b=>String(b.id)===String(bookingId));
+ const pub=(DB.publicBookings||[]).find(b=>String(b.id)===String(bookingId));
+ const key=(admin||pub||{}).date;
+ if(key)openBookingDayDetail(String(key).slice(0,10));
+ renderAttendanceReminder();
+}
+function saveAttendance(bookingId,status){
+ adminRunner.withSuccessHandler(result=>{applyAttendanceResult(result);refreshBookingDayFor(bookingId);toast(status==='Chưa điểm danh'?'Đã xóa xác nhận điểm danh thủ công':'Đã cập nhật điểm danh')})
+ .withFailureHandler(e=>toast(e.message||String(e))).saveBookingAttendance({bookingId,status});
+}
+function markGroupPresent(ids){
+ const todo=ids.filter(id=>attendanceForBooking(id).status!=='Có mặt');
+ if(!todo.length){toast('Tất cả học viên trong khung giờ đã có mặt');return}
+ adminRunner.withSuccessHandler(result=>{
+  applyAttendanceResult(result);
+  refreshBookingDayFor(todo[0]);
+  toast('Đã điểm danh có mặt cho '+todo.length+' học viên');
+ }).withFailureHandler(e=>toast(e.message||String(e)))
+ .saveBookingAttendancesBatch(todo.map(bookingId=>({bookingId,status:'Có mặt'})));
+}
 function goToPublicBookingDate(date){
  const key=String(date||'').slice(0,10);
  if(!/^\d{4}-\d{2}-\d{2}$/.test(key))return;
@@ -1037,7 +1081,7 @@ function saveCalendarNote(){
  }).withFailureHandler(e=>toast(e.message||String(e))).saveCalendarNote(d)
 }
 function removeCalendarNote(){returnToBookingDayDetailAfterNote=false;returnBookingDayDetailDate='';const id=val('calendarNoteId');if(!id||!confirm('Xóa ghi chú ngày này?'))return;const old=DB.calendarNotes;DB.calendarNotes=old.filter(x=>String(x.id)!==String(id));closeModal('calendarNoteModal');renderAll();toast('Đang xóa...');adminRunner.withSuccessHandler(()=>toast('Đã xóa nội dung ngày')).withFailureHandler(e=>{DB.calendarNotes=old;renderAll();toast(e.message||String(e))}).deleteCalendarNote(id)}
-function saveBooking(){document.querySelectorAll('#bookingStudentList input[type="checkbox"]').forEach(cb=>{if(cb.checked)selectedBookingStudentIds.add(String(cb.value));else selectedBookingStudentIds.delete(String(cb.value))});const studentIds=Array.from(selectedBookingStudentIds);if(!studentIds.length){toast('Bạn chưa tích chọn học viên. Vui lòng chọn ít nhất một học viên trong danh sách.');return}let bookingIds=[];try{bookingIds=JSON.parse(val('bookingIds')||'[]')}catch(e){}const d={id:val('bookingId'),bookingIds,studentIds,studentId:studentIds[0],date:val('bookingDate'),startTime:val('bookingStart'),endTime:val('bookingEnd'),vehicle:val('bookingVehicle'),note:val('bookingNote')};adminRunner.withSuccessHandler(data=>{DB=data;closeModal('bookingModal');renderAll();toast('Đã lưu lịch cho '+studentIds.length+' học viên')}).withFailureHandler(e=>toast(e.message||String(e))).saveVehicleBooking(d)}
+function saveBooking(){document.querySelectorAll('#bookingStudentList input[type="checkbox"]').forEach(cb=>{if(cb.checked)selectedBookingStudentIds.add(String(cb.value));else selectedBookingStudentIds.delete(String(cb.value))});const studentIds=Array.from(selectedBookingStudentIds);if(!studentIds.length){toast('Bạn chưa tích chọn học viên. Vui lòng chọn ít nhất một học viên trong danh sách.');return}let bookingIds=[];try{bookingIds=JSON.parse(val('bookingIds')||'[]')}catch(e){}const d={id:val('bookingId'),bookingIds,studentIds,studentId:studentIds[0],date:val('bookingDate'),startTime:val('bookingStart'),endTime:val('bookingEnd'),vehicle:val('bookingVehicle'),note:val('bookingNote')};const btn=document.querySelector('#bookingModal button[onclick="saveBooking()"]');if(btn){btn.disabled=true;btn.textContent='Đang lưu...'}adminRunner.withSuccessHandler(result=>{if(btn){btn.disabled=false;btn.textContent='Lưu lịch đặt xe'}const changed=(result&&result.bookings)||[],removed=new Set((result&&result.removedIds)||[]),changedIds=new Set(changed.map(x=>String(x.id)));DB.bookings=(DB.bookings||[]).filter(x=>!removed.has(String(x.id))&&!changedIds.has(String(x.id))).concat(changed);closeModal('bookingModal');renderAll();toast('Đã lưu lịch cho '+studentIds.length+' học viên')}).withFailureHandler(e=>{if(btn){btn.disabled=false;btn.textContent='Lưu lịch đặt xe'}toast(e.message||String(e))}).saveVehicleBooking(d)}
 function removeBooking(){let ids=[];try{ids=JSON.parse(val('bookingIds')||'[]')}catch(e){}if(!ids.length&&val('bookingId'))ids=[val('bookingId')];if(!ids.length||!confirm('Xóa toàn bộ khung giờ này và các học viên đã đăng ký?'))return;const old=DB.bookings;DB.bookings=old.filter(x=>!ids.includes(String(x.id)));closeModal('bookingModal');closeModal('bookingDayDetailModal');renderAll();toast('Đang xóa...');adminRunner.withSuccessHandler(()=>toast('Đã xóa khung giờ')).withFailureHandler(e=>{DB.bookings=old;renderAll();toast(e.message||String(e))}).deleteVehicleBookings(ids)}
 
 
