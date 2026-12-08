@@ -360,15 +360,18 @@ function renderAll(){renderDashboard();renderStudents();renderSessions();fillSel
 document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>showPage(b.dataset.page));
 function showPage(p){document.querySelectorAll('.page').forEach(x=>x.classList.add('hidden'));document.getElementById(p).classList.remove('hidden');document.querySelectorAll('.nav button').forEach(x=>x.classList.toggle('active',x.dataset.page===p));document.getElementById('pageTitle').textContent=titles[p][0];document.getElementById('pageSub').textContent=titles[p][1];document.getElementById('quickAdd').classList.toggle('hidden',p==='settings'||p==='courses'||p==='bookings'||p==='students'||p==='archive')}
 function renderDashboard(){
- const sa=DB.sessions.filter(x=>x.type==='saHinh').reduce((a,x)=>a+Number(x.hours||0),0),road=DB.sessions.filter(x=>x.type==='duongTruong').reduce((a,x)=>a+Number(x.hours||0),0);
- document.getElementById('mStudents').textContent=DB.students.length;document.getElementById('mSa').textContent=fmtHoursVN(sa);document.getElementById('mRoad').textContent=fmtHoursVN(road);
- const missing=DB.students.map(s=>{const hasSa=DB.sessions.some(x=>String(x.studentId)===String(s.id)&&x.type==='saHinh'),hasRoad=DB.sessions.some(x=>String(x.studentId)===String(s.id)&&x.type==='duongTruong');return {s,hasSa,hasRoad}}).filter(x=>!x.hasSa||!x.hasRoad).sort((a,b)=>courseSort(a.s,b.s));
+ const activeStudents=DB.students.filter(s=>String(s.status||'')!=='Đã hoàn thành');
+ const activeIds=new Set(activeStudents.map(s=>String(s.id)));
+ const activeSessions=DB.sessions.filter(x=>activeIds.has(String(x.studentId)));
+ const sa=activeSessions.filter(x=>x.type==='saHinh').reduce((a,x)=>a+Number(x.hours||0),0),road=activeSessions.filter(x=>x.type==='duongTruong').reduce((a,x)=>a+Number(x.hours||0),0);
+ document.getElementById('mStudents').textContent=activeStudents.length;document.getElementById('mSa').textContent=fmtHoursVN(sa);document.getElementById('mRoad').textContent=fmtHoursVN(road);
+ const missing=activeStudents.map(s=>{const hasSa=DB.sessions.some(x=>String(x.studentId)===String(s.id)&&x.type==='saHinh'),hasRoad=DB.sessions.some(x=>String(x.studentId)===String(s.id)&&x.type==='duongTruong');return {s,hasSa,hasRoad}}).filter(x=>!x.hasSa||!x.hasRoad).sort((a,b)=>courseSort(a.s,b.s));
  document.getElementById('mPending').textContent=missing.length;
  const alertEl=document.getElementById('missingPracticeContent');
  if(alertEl){const expanded=window.missingAlertsExpanded===true;const shown=expanded?missing:missing.slice(0,5);alertEl.innerHTML=missing.length?`<div class="dashboard-alert-summary">Có <b>${missing.length}</b> học viên chưa có đủ lịch học Sa hình và Đường trường</div><div class="dashboard-alert-list">${shown.map(({s,hasSa,hasRoad})=>`<div class="dashboard-alert-row" onclick="openStudentSessions('${s.id}')"><div class="dashboard-alert-name"><b>${esc(s.name)}</b><small>${esc(courseKeyForStudent(s))}</small></div><div class="dashboard-alert-tags">${!hasSa?'<span class="missing-tag sa-missing">Thiếu Sa hình</span>':''}${!hasRoad?'<span class="missing-tag road-missing">Thiếu Đường trường</span>':''}</div></div>`).join('')}</div>${missing.length>5?`<div class="dashboard-alert-actions"><button class="btn secondary" onclick="toggleMissingAlerts()">${expanded?'Show less':'Show more'}</button></div>`:''}`:'<div class="dashboard-all-clear">✓ Tất cả học viên đều đã có lịch học Sa hình và Đường trường.</div>'}
- const sorted=[...DB.students].sort(courseSort);
+ const sorted=[...activeStudents].sort(courseSort);
  document.getElementById('progressRows').innerHTML=sorted.map(s=>{let a=hours(s.id,'saHinh'),b=hours(s.id,'duongTruong'),last=latestPracticeDate(s.id),hasSa=DB.sessions.some(x=>String(x.studentId)===String(s.id)&&x.type==='saHinh'),hasRoad=DB.sessions.some(x=>String(x.studentId)===String(s.id)&&x.type==='duongTruong');return `<tr class="dashboard-student-row" onclick="openStudentSessions('${s.id}')"><td><b>${esc(s.name)}</b><div class="sub">${esc(s.code||'')}</div></td><td>${esc(courseKeyForStudent(s))}</td><td>${esc(s.licenseClass||'')}</td><td><span class="pill gray">${esc(s.status||'Khóa chính')}</span></td><td>${hasSa?`<b>${fmtHoursVN(a)}</b>`:`<span class="missing-hours">Chưa có lịch</span>`}</td><td>${hasRoad?`<b>${fmtHoursVN(b)}</b>`:`<span class="missing-hours">Chưa có lịch</span>`}</td><td>${last?esc(fmtDateVN(last)):'—'}</td></tr>`}).join('')||emptyRow(7,'Chưa có học viên');
- document.getElementById('recentRows').innerHTML=[...DB.sessions].sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,7).map(x=>`<tr><td>${esc(fmtDateVN(x.date))}</td><td>${esc(studentName(x.studentId))}</td><td>${typeName(x.type)}</td><td>${fmtHoursVN(x.hours)}</td><td>${esc(x.teacher)}</td></tr>`).join('')||emptyRow(5,'Chưa có buổi học');renderUpcomingExams();
+ document.getElementById('recentRows').innerHTML=[...activeSessions].sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,7).map(x=>`<tr><td>${esc(fmtDateVN(x.date))}</td><td>${esc(studentName(x.studentId))}</td><td>${typeName(x.type)}</td><td>${fmtHoursVN(x.hours)}</td><td>${esc(x.teacher)}</td></tr>`).join('')||emptyRow(5,'Chưa có buổi học');renderUpcomingExams();
 }
 function toggleMissingAlerts(){window.missingAlertsExpanded=window.missingAlertsExpanded!==true;renderDashboard()}
 function openStudentSessions(studentId){const s=DB.students.find(x=>String(x.id)===String(studentId));if(!s)return;const rows=DB.sessions.filter(x=>String(x.studentId)===String(studentId)).sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.startTime||'').localeCompare(String(a.startTime||'')));const sa=rows.filter(x=>x.type==='saHinh').reduce((n,x)=>n+Number(x.hours||0),0),road=rows.filter(x=>x.type==='duongTruong').reduce((n,x)=>n+Number(x.hours||0),0);document.getElementById('studentSessionsTitle').textContent='Lịch sử học: '+s.name;document.getElementById('studentSessionsSubtitle').textContent=(s.code?'Mã HV: '+s.code+' · ':'')+'Khóa: '+courseKeyForStudent(s)+' · '+rows.length+' phiên học';document.getElementById('detailSa').textContent=fmtHoursVN(sa);document.getElementById('detailRoad').textContent=fmtHoursVN(road);document.getElementById('detailAll').textContent=fmtHoursVN(sa+road);document.getElementById('studentSessionsRows').innerHTML=rows.map(x=>`<tr><td>${esc(fmtDateVN(x.date))}</td><td>${typeName(x.type)}</td><td>${esc(fmtTimeVN(x.startTime))} – ${esc(fmtTimeVN(x.endTime))}</td><td><b>${fmtHoursVN(x.hours)}</b></td><td>${esc(x.teacher)}</td><td>${esc(x.vehicle)}</td><td>${esc(x.note)}</td></tr>`).join('')||emptyRow(7,'Học viên chưa có phiên học nào');openModal('studentSessionsModal')}
@@ -389,7 +392,7 @@ function renderUpcomingExams(){
 function renderStudents(){
  const q=document.getElementById('studentSearch')?.value||'';
  const sf=document.getElementById('studentStatusFilter')?.value||'';const filtered=DB.students.filter(s=>(!sf||String(s.status||'Khóa chính')===sf)&&!['Đã hoàn thành'].includes(String(s.status))&&matchesVietnameseSearch([s.name,s.code,s.birthYear,s.course,s.phone,s.address],q));
- document.getElementById('studentRows').innerHTML=filtered.map(s=>`<tr><td><input class="student-check" type="checkbox" ${selectedStudentIds.has(String(s.id))?'checked':''} onchange="toggleStudentSelection('${s.id}',this.checked)"></td><td>${esc(s.code)}</td><td><b>${esc(s.name)}</b></td><td>${esc(fmtDateVN(s.birthYear))}</td><td>${esc(courseKeyForStudent(s))}</td><td>${esc(s.phone)}</td><td>${esc(s.address)}</td><td>${esc(s.licenseClass)}</td><td><span class="pill gray">${esc(s.status)}</span></td><td>${esc(fmtDateVN(s.expectedExamDate))}</td><td><div class="actions"><button class="btn secondary" onclick="openStudent('${s.id}')">Sửa</button><button class="btn secondary" onclick="openExamResult('${s.id}')">Kết quả thi</button><button class="btn secondary" onclick="openTransfer('${s.id}')">Chuyển khóa</button><button class="btn danger" onclick="removeStudent('${s.id}')">Xóa</button></div></td></tr>`).join('')||emptyRow(11,'Chưa có học viên');
+ document.getElementById('studentRows').innerHTML=filtered.map(s=>`<tr><td><input class="student-check" type="checkbox" ${selectedStudentIds.has(String(s.id))?'checked':''} onchange="toggleStudentSelection('${s.id}',this.checked)"></td><td>${esc(s.code)}</td><td><b>${esc(s.name)}</b></td><td>${esc(fmtDateVN(s.birthYear))}</td><td>${esc(courseKeyForStudent(s))}</td><td>${esc(s.phone)}</td><td>${esc(s.address)}</td><td>${esc(s.licenseClass)}</td><td><span class="pill gray">${esc(s.status)}</span></td><td>${esc(fmtDateVN(s.expectedExamDate))}</td><td><div class="actions"><button class="btn secondary" onclick="openStudent('${s.id}')">Sửa</button><button class="btn secondary" onclick="openExamResult('${s.id}')">Ghi kết quả thi</button><button class="btn secondary" onclick="openArchiveStudent('${s.id}')">Hồ sơ & lịch sử</button><button class="btn secondary" onclick="openTransfer('${s.id}')">Chuyển khóa</button><button class="btn danger" onclick="removeStudent('${s.id}')">Xóa</button></div></td></tr>`).join('')||emptyRow(11,'Chưa có học viên');
  updateSelectionUI();
 }
 function toggleStudentSelection(id,checked){if(checked)selectedStudentIds.add(String(id));else selectedStudentIds.delete(String(id));updateSelectionUI()}
@@ -808,7 +811,33 @@ function openBookingDayDetail(key){
  document.getElementById('bookingDayDetailContent').innerHTML=(noteHtml+events)||'<div class="empty">Ngày này chưa có lịch đặt xe.</div>';
  openModal('bookingDayDetailModal')
 }
-function editPublicBooking(id){const b=(DB.publicBookings||[]).find(x=>String(x.id)===String(id));if(!b)return;const date=prompt('Ngày đặt (YYYY-MM-DD):',String(b.date).slice(0,10));if(date===null)return;const start=prompt('Giờ bắt đầu (07:30, 08:30, 09:30, 10:30, 13:00, 14:00, 15:00 hoặc 16:00):',b.startTime);if(start===null)return;const ends={'07:30':'08:30','08:30':'09:30','09:30':'10:30','10:30':'11:30','13:00':'14:00','14:00':'15:00','15:00':'16:00','16:00':'17:00'};if(!ends[start]){toast('Khung giờ không hợp lệ');return}const name=prompt('Họ tên học viên:',b.studentName);if(name===null)return;const course=prompt('Khóa học:',b.course||'');if(course===null)return;adminRunner.withSuccessHandler(data=>{DB=data;renderAll();openBookingDayDetail(date);toast('Đã cập nhật lượt đặt của học viên')}).withFailureHandler(e=>toast(e.message||String(e))).updatePublicBooking({id:b.id,date,startTime:start,endTime:ends[start],studentName:name,course:course});}
+function editPublicBooking(id){
+ const b=(DB.publicBookings||[]).find(x=>String(x.id)===String(id));
+ if(!b)return;
+ document.getElementById('editPublicBookingId').value=b.id;
+ document.getElementById('editPublicBookingDate').value=String(b.date||'').slice(0,10);
+ document.getElementById('editPublicBookingTime').value=String(b.startTime||'').slice(0,5);
+ document.getElementById('editPublicBookingName').value=b.studentName||'';
+ document.getElementById('editPublicBookingCourse').value=b.course||'';
+ document.getElementById('editPublicBookingError').textContent='';
+ openModal('editPublicBookingModal');
+}
+function saveEditedPublicBooking(){
+ const id=val('editPublicBookingId'),date=val('editPublicBookingDate'),start=val('editPublicBookingTime');
+ const ends={'07:30':'08:30','08:30':'09:30','09:30':'10:30','10:30':'11:30','13:00':'14:00','14:00':'15:00','15:00':'16:00','16:00':'17:00'};
+ const name=val('editPublicBookingName').trim(),course=val('editPublicBookingCourse').trim();
+ const error=document.getElementById('editPublicBookingError');
+ if(!date||!ends[start]||name.length<2||course.length<2){error.textContent='Vui lòng kiểm tra ngày, khung giờ, họ tên và khóa học.';return}
+ const btn=document.getElementById('editPublicBookingSaveBtn');
+ btn.disabled=true;btn.textContent='Đang lưu…';
+ adminRunner.withSuccessHandler(data=>{
+  btn.disabled=false;btn.textContent='Lưu thay đổi';
+  DB=data;closeModal('editPublicBookingModal');renderAll();openBookingDayDetail(date);
+  toast('Đã cập nhật lượt đặt của học viên');
+ }).withFailureHandler(e=>{
+  btn.disabled=false;btn.textContent='Lưu thay đổi';error.textContent=e.message||String(e);
+ }).updatePublicBooking({id,date,startTime:start,endTime:ends[start],studentName:name,course});
+}
 function removeAdminBooking(id){
   const b=(DB.bookings||[]).find(x=>String(x.id)===String(id));
   if(!b||!confirm('Xóa lượt đặt của '+(b.studentName||studentName(b.studentId)||'học viên này')+'?'))return;
@@ -971,31 +1000,32 @@ function searchAdminQuickStudents(){
  if(query.length<2||(!special&&!course)){box.style.display='none';box.innerHTML='';return}
  box.innerHTML='<div class="sub" style="padding:8px">Đang tìm tên học viên…</div>';box.style.display='block';
  adminQuickSuggestTimer=setTimeout(()=>{
-  if(special){
-   const q=normalizeAdminSearchText(query);
-   const rows=(DB.students||[]).filter(s=>normalizeAdminSearchText(s.name).includes(q))
-    .sort((a,b)=>{
-     const an=normalizeAdminSearchText(a.name),bn=normalizeAdminSearchText(b.name);
-     return (an===q?0:an.startsWith(q)?1:2)-(bn===q?0:bn.startsWith(q)?1:2)||String(a.name).localeCompare(String(b.name),'vi');
-    }).slice(0,10).map(student=>({student,otherCourses:false}));
-   renderAdminQuickStudentRows(rows,false,seq);
-   updateAdminQuickSaveState();
-   return;
+  const q=normalizeAdminSearchText(query);
+  const all=DB.students||[];
+  let candidates=all.filter(s=>{
+   const name=normalizeAdminSearchText(s.name);
+   return name.includes(q);
+  });
+  if(!special){
+   const inCourse=candidates.filter(s=>normalizeCourseInputClient(courseKeyForStudent(s))===course);
+   candidates=inCourse.length?inCourse:candidates;
   }
-  // Dùng đúng API và cách tìm tên như trang đặt xe công khai; adminRunner giữ phiên ADMIN.
-  adminRunner.withSuccessHandler(result=>{
-   if(seq!==adminQuickSuggestSeq)return;
-   const matches=Array.isArray(result&&result.matches)?result.matches:[];
-   const other=Array.isArray(result&&result.otherMatches)?result.otherMatches:[];
-   const selected=matches.length?matches:other;
-   const rows=adminQuickFindStudentsFromDirectory({matches:selected,otherMatches:[]},courseRaw);
-   renderAdminQuickStudentRows(rows,!matches.length&&other.length>0,seq);
-  }).withFailureHandler(e=>{
-   if(seq!==adminQuickSuggestSeq)return;
-   box.innerHTML='<div class="sub" style="padding:8px">Tạm thời chưa tải được gợi ý. Vui lòng thử lại sau vài giây.</div>';
-   box.style.display='block';
-  }).searchPublicStudents(course,query);
- },100);
+  candidates.sort((a,b)=>{
+   const an=normalizeAdminSearchText(a.name),bn=normalizeAdminSearchText(b.name);
+   const rank=n=>n===q?0:n.startsWith(q)?1:2;
+   const rankDiff=rank(an)-rank(bn);
+   if(rankDiff)return rankDiff;
+   const courseDiff=String(courseKeyForStudent(a)||'').localeCompare(String(courseKeyForStudent(b)||''),'vi',{numeric:true});
+   return courseDiff||String(a.name).localeCompare(String(b.name),'vi');
+  });
+  const rows=candidates.slice(0,10).map(student=>({
+   student,
+   otherCourses:!special&&normalizeCourseInputClient(courseKeyForStudent(student))!==course
+  }));
+  const otherCourses=rows.length>0&&rows.every(x=>x.otherCourses);
+  renderAdminQuickStudentRows(rows,otherCourses,seq);
+  updateAdminQuickSaveState();
+ },80);
 }
 function chooseAdminQuickStudent(button){
  adminQuickSelectedStudentId=String(button.dataset.id||'');
@@ -1120,8 +1150,13 @@ function saveExamResultUI(){const ids=Array.from(examSelectedStudentIds);if(!ids
 function openTransfer(id){const sid=id||Array.from(selectedStudentIds)[0];if(!sid){toast('Vui lòng chọn học viên trước');return}const s=DB.students.find(x=>String(x.id)===String(sid));if(!s)return;document.getElementById('transferStudentId').value=sid;document.getElementById('transferStudentLabel').textContent=s.name+' · '+(s.course||'Chưa có khóa');document.getElementById('transferToCourse').value='';document.getElementById('transferHoursMode').value='keep';document.getElementById('transferNote').value='';document.getElementById('transferDate').value=dateKeyLocal(new Date());openModal('transferModal')}
 function saveTransferUI(){adminRunner.withSuccessHandler(d=>{DB=d;closeModal('transferModal');selectedStudentIds.clear();renderAll();toast('Đã chuyển khóa và lưu lịch sử khóa cũ')}).withFailureHandler(e=>toast(e.message||String(e))).transferStudentCourse({studentId:val('transferStudentId'),toCourse:val('transferToCourse'),hoursMode:val('transferHoursMode'),date:val('transferDate'),note:val('transferNote')})}
 function openResume(id){const s=DB.students.find(x=>String(x.id)===String(id));if(!s)return;const status=prompt('Chọn trạng thái khi quay lại: nhập K để về Khóa chính hoặc T để về Tái khám','K');if(!status)return;const next=status.toUpperCase()==='T'?'Tái khám':'Khóa chính';adminRunner.withSuccessHandler(d=>{DB=d;renderAll();toast('Đã cập nhật trạng thái: '+next)}).withFailureHandler(e=>toast(e.message||String(e))).updateStudentLearningStatus({studentId:id,status:next})}
-function renderArchive(){const q=(document.getElementById('archiveSearch')?.value||'').toLowerCase();const rows=DB.students.filter(s=>String(s.status)==='Đã hoàn thành'||(DB.studentHistory||[]).some(x=>String(x.studentId)===String(s.id)&&x.eventType==='Chuyển khóa'));document.getElementById('archiveRows').innerHTML=rows.filter(s=>[s.name,s.course].join(' ').toLowerCase().includes(q)).map(s=>{const exams=(DB.examResults||[]).filter(x=>String(x.studentId)===String(s.id));const hist=(DB.studentHistory||[]).filter(x=>String(x.studentId)===String(s.id));return `<tr><td><b>${esc(s.name)}</b></td><td>${esc(courseKeyForStudent(s)||s.course||'')}</td><td>${esc(s.status||'')}</td><td>${exams.length} lần thi</td><td>${hist.length} sự kiện</td><td><button class="btn secondary" onclick="openArchiveStudent('${String(s.id).replace(/'/g, '&#39;')}')">Chi tiết giờ học</button> <button class="btn secondary" onclick="openResume('${String(s.id).replace(/'/g, '&#39;')}')">Khôi phục</button></td></tr>`}).join('')||emptyRow(6,'Chưa có hồ sơ lưu trữ')}
-function openArchiveStudent(id){const s=DB.students.find(x=>String(x.id)===String(id));if(!s)return;const rows=DB.sessions.filter(x=>String(x.studentId)===String(id)).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||String(b.startTime||'').localeCompare(String(a.startTime||'')));const sa=rows.filter(x=>x.type==='saHinh').reduce((n,x)=>n+Number(x.hours||0),0),road=rows.filter(x=>x.type==='duongTruong').reduce((n,x)=>n+Number(x.hours||0),0);document.getElementById('archiveDetailTitle').textContent=s.name+' · '+(courseKeyForStudent(s)||s.course||'Chưa có khóa');document.getElementById('archiveDetailSa').textContent=fmtHoursVN(sa);document.getElementById('archiveDetailRoad').textContent=fmtHoursVN(road);document.getElementById('archiveDetailAll').textContent=fmtHoursVN(sa+road);document.getElementById('archiveDetailRows').innerHTML=rows.map(x=>`<tr><td>${esc(fmtDateVN(x.date))}</td><td>${esc(typeName(x.type))}</td><td>${esc(fmtTimeVN(x.startTime))} – ${esc(fmtTimeVN(x.endTime))}</td><td><b>${fmtHoursVN(x.hours)}</b></td><td>${esc(x.teacher||'')}</td><td>${esc(x.vehicle||'')}</td><td>${esc(x.note||'')}</td></tr>`).join('')||emptyRow(7,'Học viên chưa có phiên học');openModal('archiveStudentDetailModal')}
+function renderArchive(){const q=(document.getElementById('archiveSearch')?.value||'').toLowerCase();const rows=DB.students.filter(s=>String(s.status)==='Đã hoàn thành'||(DB.studentHistory||[]).some(x=>String(x.studentId)===String(s.id)&&x.eventType==='Chuyển khóa'));document.getElementById('archiveRows').innerHTML=rows.filter(s=>[s.name,s.course].join(' ').toLowerCase().includes(q)).map(s=>{const exams=(DB.examResults||[]).filter(x=>String(x.studentId)===String(s.id));const hist=(DB.studentHistory||[]).filter(x=>String(x.studentId)===String(s.id));return `<tr><td><b>${esc(s.name)}</b></td><td>${esc(courseKeyForStudent(s)||s.course||'')}</td><td>${esc(s.status||'')}</td><td>${exams.length} lần thi</td><td>${hist.length} sự kiện</td><td><button class="btn secondary" onclick="openArchiveStudent('${String(s.id).replace(/'/g, '&#39;')}')">Xem hồ sơ</button> <button class="btn secondary" onclick="openResume('${String(s.id).replace(/'/g, '&#39;')}')">Khôi phục</button></td></tr>`}).join('')||emptyRow(6,'Chưa có hồ sơ lưu trữ')}
+function openArchiveStudent(id){const s=DB.students.find(x=>String(x.id)===String(id));if(!s)return;const rows=DB.sessions.filter(x=>String(x.studentId)===String(id)).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||String(b.startTime||'').localeCompare(String(a.startTime||'')));const sa=rows.filter(x=>x.type==='saHinh').reduce((n,x)=>n+Number(x.hours||0),0),road=rows.filter(x=>x.type==='duongTruong').reduce((n,x)=>n+Number(x.hours||0),0);document.getElementById('archiveDetailTitle').textContent=s.name+' · '+(courseKeyForStudent(s)||s.course||'Chưa có khóa');document.getElementById('archiveDetailSa').textContent=fmtHoursVN(sa);document.getElementById('archiveDetailRoad').textContent=fmtHoursVN(road);document.getElementById('archiveDetailAll').textContent=fmtHoursVN(sa+road);document.getElementById('archiveDetailRows').innerHTML=rows.map(x=>`<tr><td>${esc(fmtDateVN(x.date))}</td><td>${esc(typeName(x.type))}</td><td>${esc(fmtTimeVN(x.startTime))} – ${esc(fmtTimeVN(x.endTime))}</td><td><b>${fmtHoursVN(x.hours)}</b></td><td>${esc(x.teacher||'')}</td><td>${esc(x.vehicle||'')}</td><td>${esc(x.note||'')}</td></tr>`).join('')||emptyRow(7,'Học viên chưa có phiên học');
+ const exams=(DB.examResults||[]).filter(x=>String(x.studentId)===String(id)).sort((a,b)=>String(b.examDate||'').localeCompare(String(a.examDate||''))||Number(b.attempt||0)-Number(a.attempt||0));
+ document.getElementById('archiveExamRows').innerHTML=exams.map(x=>`<tr><td>${esc(fmtDateVN(x.examDate))}</td><td>${esc(x.course||'')}</td><td>${esc(x.attempt||'—')}</td><td><b class="${x.result==='Đậu'?'exam-pass':'exam-fail'}">${esc(x.result||'')}</b></td><td>${esc(String(x.failCodes||'').replace(/;/g,', ')||'—')}</td><td>${esc(x.note||'')}</td></tr>`).join('')||emptyRow(6,'Chưa ghi nhận lần thi nào');
+ const history=(DB.studentHistory||[]).filter(x=>String(x.studentId)===String(id)).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+ document.getElementById('archiveCourseHistoryRows').innerHTML=history.map(x=>`<tr><td>${esc(fmtDateVN(x.date))}</td><td>${esc(x.eventType||'')}</td><td>${esc(x.fromCourse||'—')}</td><td>${esc(x.toCourse||'—')}</td><td>${esc(x.status||'')}</td><td>${esc(x.note||'')}</td></tr>`).join('')||emptyRow(6,'Chưa có lịch sử khóa/trạng thái');
+ openModal('archiveStudentDetailModal')}
 
 function renderCourses(){const el=document.getElementById('courseRows');if(!el)return;el.innerHTML=(DB.courses||[]).slice().sort((a,b)=>String(a.course).localeCompare(String(b.course),'vi',{numeric:true})).map(c=>`<div class="course-row"><div><b>${esc(c.course)}</b><div class="sub">Tốt nghiệp: ${esc(c.graduationDate?fmtDateVN(c.graduationDate):'Chưa đặt')} · Sát hạch: ${esc(c.examDate?fmtDateVN(c.examDate):'Chưa đặt')}</div></div><div class="actions"><button class="btn secondary" onclick="editCourse('${c.id}')">Sửa</button><button class="btn danger" onclick="removeCourse('${c.id}')">Xóa</button></div></div>`).join('')||'<div class="empty">Chưa có khóa học</div>'}
 function resetCourseForm(){['courseId','courseName','courseGraduation','courseExam','courseNote'].forEach(id=>document.getElementById(id).value='')}
@@ -1175,7 +1210,19 @@ function val(id){return document.getElementById(id).value}
 </div></div>
 
 <div class="modal-back" id="studentSessionsModal"><div class="modal student-sessions-modal"><div class="modal-head"><div><h2 id="studentSessionsTitle">Lịch sử học viên</h2><div class="sub" id="studentSessionsSubtitle"></div></div><button type="button" class="close" onclick="closeModal('studentSessionsModal')">✕</button></div><div class="cards" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div class="card"><div class="metric-label">Sa hình</div><div class="metric" id="detailSa">0h</div></div><div class="card"><div class="metric-label">Đường trường</div><div class="metric" id="detailRoad">0h</div></div><div class="card"><div class="metric-label">Tổng giờ</div><div class="metric" id="detailAll">0h</div></div></div><div class="table-wrap"><table><thead><tr><th>Ngày</th><th>Loại giờ</th><th>Thời gian</th><th>Số giờ</th><th>Giáo viên</th><th>Xe</th><th>Ghi chú</th></tr></thead><tbody id="studentSessionsRows"></tbody></table></div></div></div><div class="modal-back" id="bookingDayDetailModal"><div class="modal booking-day-detail-modal"><div class="modal-head"><div><h2 id="bookingDayDetailTitle">Lịch ngày</h2><div class="sub" id="bookingDayDetailSubtitle"></div></div><button type="button" class="close" onclick="closeModal('bookingDayDetailModal')">✕</button></div><div id="bookingDayDetailContent"></div><button type="button" class="btn" style="width:100%;margin-top:12px" onclick="openAdminQuickBooking(document.getElementById('bookingDayDetailDate').value)">＋ Đặt xe ngày này</button><input type="hidden" id="bookingDayDetailDate"></div></div>
-<div class="modal-back" id="archiveStudentDetailModal"><div class="modal" style="max-width:900px"><div class="modal-head"><div><h2 id="archiveDetailTitle">Chi tiết học viên lưu trữ</h2><div class="sub">Tổng hợp giờ học và toàn bộ phiên học theo ngày mới nhất trước</div></div><button type="button" class="close" onclick="closeModal('archiveStudentDetailModal')">✕</button></div><div class="cards" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div class="card"><div class="metric-label">Tổng giờ Sa hình</div><div class="metric" id="archiveDetailSa">0h</div></div><div class="card"><div class="metric-label">Tổng giờ Đường trường</div><div class="metric" id="archiveDetailRoad">0h</div></div><div class="card"><div class="metric-label">Tổng cộng</div><div class="metric" id="archiveDetailAll">0h</div></div></div><div class="table-wrap" style="margin-top:12px"><table><thead><tr><th>Ngày</th><th>Loại giờ</th><th>Thời gian</th><th>Số giờ</th><th>Giáo viên</th><th>Xe</th><th>Ghi chú</th></tr></thead><tbody id="archiveDetailRows"></tbody></table></div></div></div>
+<div class="modal-back" id="editPublicBookingModal" style="z-index:100010"><div class="modal" style="max-width:560px">
+ <div class="modal-head"><div><h2>Chỉnh sửa lịch đặt xe</h2><div class="sub">Cập nhật thông tin học viên và khung giờ đã đăng ký</div></div><button type="button" class="close" onclick="closeModal('editPublicBookingModal')">✕</button></div>
+ <input type="hidden" id="editPublicBookingId">
+ <div class="grid2">
+  <div class="field"><label>Ngày đặt *</label><input type="date" id="editPublicBookingDate"></div>
+  <div class="field"><label>Khung giờ *</label><select id="editPublicBookingTime"><option value="07:30">07:30 – 08:30</option><option value="08:30">08:30 – 09:30</option><option value="09:30">09:30 – 10:30</option><option value="10:30">10:30 – 11:30</option><option value="13:00">13:00 – 14:00</option><option value="14:00">14:00 – 15:00</option><option value="15:00">15:00 – 16:00</option><option value="16:00">16:00 – 17:00</option></select></div>
+ </div>
+ <div class="field"><label>Họ và tên học viên *</label><input id="editPublicBookingName" maxlength="100" placeholder="Nhập họ tên học viên"></div>
+ <div class="field"><label>Mã khóa học *</label><input id="editPublicBookingCourse" maxlength="60" placeholder="Ví dụ: K73 hoặc C1-K73"></div>
+ <div class="notice" id="editPublicBookingError" style="color:#b42318;display:block;min-height:0"></div>
+ <div class="actions" style="justify-content:flex-end;margin-top:16px"><button type="button" class="btn secondary" onclick="closeModal('editPublicBookingModal')">Hủy</button><button type="button" class="btn" id="editPublicBookingSaveBtn" onclick="saveEditedPublicBooking()">Lưu thay đổi</button></div>
+</div></div>
+<div class="modal-back" id="archiveStudentDetailModal"><div class="modal" style="max-width:900px"><div class="modal-head"><div><h2 id="archiveDetailTitle">Chi tiết học viên lưu trữ</h2><div class="sub">Tổng hợp giờ học và toàn bộ phiên học theo ngày mới nhất trước</div></div><button type="button" class="close" onclick="closeModal('archiveStudentDetailModal')">✕</button></div><div class="cards" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div class="card"><div class="metric-label">Tổng giờ Sa hình</div><div class="metric" id="archiveDetailSa">0h</div></div><div class="card"><div class="metric-label">Tổng giờ Đường trường</div><div class="metric" id="archiveDetailRoad">0h</div></div><div class="card"><div class="metric-label">Tổng cộng</div><div class="metric" id="archiveDetailAll">0h</div></div></div><h3 style="margin:18px 0 8px">Lịch sử thi sát hạch (SH)</h3><div class="sub" style="margin-bottom:8px">Mỗi lần thi được lưu riêng; các nội dung rớt RL, RH, RD được hiển thị theo dữ liệu đã ghi nhận.</div><div class="table-wrap"><table><thead><tr><th>Ngày thi</th><th>Khóa</th><th>Lần thi</th><th>Kết quả</th><th>Nội dung rớt</th><th>Ghi chú</th></tr></thead><tbody id="archiveExamRows"></tbody></table></div><h3 style="margin:18px 0 8px">Lịch sử khóa và trạng thái</h3><div class="table-wrap"><table><thead><tr><th>Ngày</th><th>Sự kiện</th><th>Từ khóa</th><th>Đến khóa</th><th>Trạng thái</th><th>Ghi chú</th></tr></thead><tbody id="archiveCourseHistoryRows"></tbody></table></div><div class="table-wrap" style="margin-top:12px"><table><thead><tr><th>Ngày</th><th>Loại giờ</th><th>Thời gian</th><th>Số giờ</th><th>Giáo viên</th><th>Xe</th><th>Ghi chú</th></tr></thead><tbody id="archiveDetailRows"></tbody></table></div></div></div>
 <div class="modal-back" id="examResultModal"><div class="modal"><div class="modal-head"><h2>Ghi kết quả sát hạch</h2><button class="btn secondary" onclick="closeModal('examResultModal')">Đóng</button></div><div class="field"><label>Chọn khóa để thêm nhanh toàn bộ học viên</label><div class="actions"><select id="examCoursePick" onchange="renderExamStudentPicker()"><option value="">Tất cả khóa</option></select><button type="button" class="btn secondary" onclick="selectExamCourse()">Chọn toàn bộ khóa</button></div></div><div class="field"><label>Tìm và chọn học viên</label><input id="examStudentSearch" class="search" placeholder="Gõ tên hoặc mã học viên..." oninput="renderExamStudentPicker()"><div id="examStudentPicker" class="booking-student-list" style="max-height:220px;margin-top:8px"></div><div class="notice" id="examStudentLabel">Đã chọn 0 học viên</div></div><div class="field"><label>Ngày thi</label><input id="examDate" type="date"></div><div class="field"><label>Kết quả áp dụng cho tất cả học viên đã chọn</label><select id="examResult" onchange="toggleExamFail()"><option>Rớt</option><option>Đậu</option></select></div><div id="examFailWrap"><label>Nguyên nhân rớt (chọn nhiều)</label><div class="toolbar"><label><input class="exam-fail-code" type="checkbox" value="RL"> RL – Rớt lý thuyết</label><label><input class="exam-fail-code" type="checkbox" value="RH"> RH – Rớt sa hình</label><label><input class="exam-fail-code" type="checkbox" value="RD"> RD – Rớt đường</label></div></div><div class="field"><label>Ghi chú ôn tập</label><textarea id="examNote" rows="3"></textarea></div><button class="btn" onclick="saveExamResultUI()">Lưu kết quả thi cho các học viên đã chọn</button></div></div>
 <div class="modal-back" id="transferModal"><div class="modal"><div class="modal-head"><h2>Chuyển khóa học viên</h2><button class="btn secondary" onclick="closeModal('transferModal')">Đóng</button></div><input id="transferStudentId" type="hidden"><div class="notice" id="transferStudentLabel"></div><div class="field"><label>Khóa mới</label><input id="transferToCourse" placeholder="VD: C1-K74"></div><div class="field"><label>Ngày chuyển</label><input id="transferDate" type="date"></div><div class="field"><label>Cách xử lý giờ học cũ</label><select id="transferHoursMode"><option value="keep">Giữ riêng giờ học cũ</option><option value="carry">Cộng giờ cũ vào tiến độ khóa mới</option></select></div><div class="field"><label>Lý do / ghi chú</label><textarea id="transferNote" rows="3"></textarea></div><button class="btn" onclick="saveTransferUI()">Xác nhận chuyển khóa</button></div></div>
 
