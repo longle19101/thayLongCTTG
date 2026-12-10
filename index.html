@@ -204,8 +204,7 @@
       </div>
       <div class="panel"><div class="toolbar" style="justify-content:space-between"><div><h2 style="margin:0">Thống kê truy cập website</h2><div class="sub">Số liệu hôm nay · Phiên đang hoạt động là phiên có tín hiệu trong 2 phút gần nhất</div></div><button class="btn secondary" onclick="refreshSiteStats()">↻ Cập nhật</button></div><div class="cards" style="grid-template-columns:repeat(3,minmax(0,1fr));margin:12px 0 0"><div class="card"><div class="metric-label">Khách truy cập hôm nay</div><div class="metric" id="siteVisitorsToday">—</div></div><div class="card"><div class="metric-label">Đang truy cập</div><div class="metric" id="siteActiveNow">—</div><div class="metric-note" id="siteActiveSplit">Công khai: — · ADMIN: —</div></div><div class="card"><div class="metric-label">Lượt truy cập hôm nay</div><div class="metric" id="siteVisitsToday">—</div><div class="metric-note" id="siteVisitorSplit">Công khai: — · ADMIN: —</div></div></div></div>
       <div class="panel"><h2>Lịch thi theo khóa học</h2><div id="upcomingExams" class="grid2"><div class="notice">Chưa có lịch thi được thiết lập.</div></div></div>
-      <div class="panel dashboard-alert-panel" id="missingPracticePanel"><h2>⚠ Cảnh báo học viên chưa có lịch học</h2><div id="missingPracticeContent"></div></div><div class="panel"><h2>Tiến độ học viên</h2><div class="table-wrap"><table><thead><tr><th>Học viên</th><th>Khóa</th><th>Hạng</th><th>Trạng thái</th><th>Sa hình</th><th>Đường trường</th><th>Ngày tập gần nhất (đã đặt)</th></tr></thead><tbody id="progressRows"></tbody></table></div></div>
-      <div class="panel"><h2>Buổi học gần đây</h2><div class="table-wrap"><table><thead><tr><th>Ngày</th><th>Học viên</th><th>Loại giờ</th><th>Số giờ</th><th>Giáo viên</th></tr></thead><tbody id="recentRows"></tbody></table></div></div>
+      <div class="panel dashboard-alert-panel" id="missingPracticePanel"><h2>⚠ Cảnh báo học viên chưa có lịch học</h2><div id="missingPracticeContent"></div></div><div class="panel"><h2>Tiến độ học viên</h2><div class="toolbar" style="margin:10px 0 14px"><input class="search" id="progressNameSearch" placeholder="Tìm nhanh theo tên học viên (có thể gõ không dấu)..." oninput="renderDashboard()"><input class="search" id="progressCourseSearch" placeholder="Lọc nhanh theo khóa, VD: K73 hoặc C1-K73..." oninput="renderDashboard()"></div><div class="table-wrap"><table><thead><tr><th>Học viên</th><th>Khóa</th><th>Hạng</th><th>Trạng thái</th><th>Sa hình</th><th>Đường trường</th><th>Ngày tập gần nhất (đã đặt)</th></tr></thead><tbody id="progressRows"></tbody></table></div></div>
     </section>
     <section id="students" class="page hidden">
       <div class="panel">
@@ -404,25 +403,33 @@ function renderDashboard(){
  const alertEl=document.getElementById('missingPracticeContent');
  if(alertEl){const expanded=window.missingAlertsExpanded===true;const shown=expanded?missing:missing.slice(0,5);alertEl.innerHTML=missing.length?`<div class="dashboard-alert-summary">Có <b>${missing.length}</b> học viên chưa có đủ lịch học Sa hình và Đường trường</div><div class="dashboard-alert-list">${shown.map(({s,hasSa,hasRoad})=>`<div class="dashboard-alert-row" onclick="openStudentSessions('${s.id}')"><div class="dashboard-alert-name"><b>${esc(s.name)}</b><small>${esc(courseKeyForStudent(s))}</small></div><div class="dashboard-alert-tags">${!hasSa?'<span class="missing-tag sa-missing">Thiếu Sa hình</span>':''}${!hasRoad?'<span class="missing-tag road-missing">Thiếu Đường trường</span>':''}</div></div>`).join('')}</div>${missing.length>5?`<div class="dashboard-alert-actions"><button class="btn secondary" onclick="toggleMissingAlerts()">${expanded?'Show less':'Show more'}</button></div>`:''}`:'<div class="dashboard-all-clear">✓ Tất cả học viên đều đã có lịch học Sa hình và Đường trường.</div>'}
  const sorted=[...activeStudents].sort(courseSort);
- document.getElementById('progressRows').innerHTML=sorted.map(s=>{let a=hours(s.id,'saHinh'),b=hours(s.id,'duongTruong'),last=latestPracticeDate(s.id),hasSa=DB.sessions.some(x=>String(x.studentId)===String(s.id)&&x.type==='saHinh'),hasRoad=DB.sessions.some(x=>String(x.studentId)===String(s.id)&&x.type==='duongTruong');return `<tr class="dashboard-student-row" onclick="openStudentSessions('${s.id}')"><td><b>${esc(s.name)}</b><div class="sub">${esc(s.code||'')}</div></td><td>${esc(courseKeyForStudent(s))}</td><td>${esc(s.licenseClass||'')}</td><td><span class="pill gray">${esc(s.status||'Khóa chính')}</span></td><td>${hasSa?`<b>${fmtHoursVN(a)}</b>`:`<span class="missing-hours">Chưa có lịch</span>`}</td><td>${hasRoad?`<b>${fmtHoursVN(b)}</b>`:`<span class="missing-hours">Chưa có lịch</span>`}</td><td>${last?esc(fmtDateVN(last)):'—'}</td></tr>`}).join('')||emptyRow(7,'Chưa có học viên');
- document.getElementById('recentRows').innerHTML=[...activeSessions].sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,7).map(x=>`<tr><td>${esc(fmtDateVN(x.date))}</td><td>${esc(studentName(x.studentId))}</td><td>${typeName(x.type)}</td><td>${fmtHoursVN(x.hours)}</td><td>${esc(x.teacher)}</td></tr>`).join('')||emptyRow(5,'Chưa có buổi học');renderUpcomingExams();
+ const progressNameQ=document.getElementById('progressNameSearch')?.value||'';
+ const progressCourseQ=document.getElementById('progressCourseSearch')?.value||'';
+ const progressFiltered=sorted.filter(s=>matchesVietnameseSearch([s.name,s.code],progressNameQ)&&matchesVietnameseSearch([s.course,courseKeyForStudent(s)],progressCourseQ));
+ document.getElementById('progressRows').innerHTML=progressFiltered.map(s=>{let a=hours(s.id,'saHinh'),b=hours(s.id,'duongTruong'),last=latestPracticeDate(s.id),hasSa=DB.sessions.some(x=>String(x.studentId)===String(s.id)&&x.type==='saHinh'),hasRoad=DB.sessions.some(x=>String(x.studentId)===String(s.id)&&x.type==='duongTruong');return `<tr class="dashboard-student-row" onclick="openStudentSessions('${s.id}')"><td><b>${esc(s.name)}</b><div class="sub">${esc(s.code||'')}</div></td><td>${esc(courseKeyForStudent(s))}</td><td>${esc(s.licenseClass||'')}</td><td><span class="pill gray">${esc(s.status||'Khóa chính')}</span></td><td>${hasSa?`<b>${fmtHoursVN(a)}</b>`:`<span class="missing-hours">Chưa có lịch</span>`}</td><td>${hasRoad?`<b>${fmtHoursVN(b)}</b>`:`<span class="missing-hours">Chưa có lịch</span>`}</td><td>${last?esc(fmtDateVN(last)):'—'}</td></tr>`}).join('')||emptyRow(7,'Chưa có học viên');
+ renderUpcomingExams();
 }
 function toggleMissingAlerts(){window.missingAlertsExpanded=window.missingAlertsExpanded!==true;renderDashboard()}
 function openStudentSessions(studentId){const s=DB.students.find(x=>String(x.id)===String(studentId));if(!s)return;const rows=DB.sessions.filter(x=>String(x.studentId)===String(studentId)).sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.startTime||'').localeCompare(String(a.startTime||'')));const sa=rows.filter(x=>x.type==='saHinh').reduce((n,x)=>n+Number(x.hours||0),0),road=rows.filter(x=>x.type==='duongTruong').reduce((n,x)=>n+Number(x.hours||0),0);document.getElementById('studentSessionsTitle').textContent='Lịch sử học: '+s.name;document.getElementById('studentSessionsSubtitle').textContent=(s.code?'Mã HV: '+s.code+' · ':'')+'Khóa: '+courseKeyForStudent(s)+' · '+rows.length+' phiên học';document.getElementById('detailSa').textContent=fmtHoursVN(sa);document.getElementById('detailRoad').textContent=fmtHoursVN(road);document.getElementById('detailAll').textContent=fmtHoursVN(sa+road);document.getElementById('studentSessionsRows').innerHTML=rows.map(x=>`<tr><td>${esc(fmtDateVN(x.date))}</td><td>${typeName(x.type)}</td><td>${esc(fmtTimeVN(x.startTime))} – ${esc(fmtTimeVN(x.endTime))}</td><td><b>${fmtHoursVN(x.hours)}</b></td><td>${esc(x.teacher)}</td><td>${esc(x.vehicle)}</td><td>${esc(x.note)}</td></tr>`).join('')||emptyRow(7,'Học viên chưa có phiên học nào');openModal('studentSessionsModal')}
 function renderUpcomingExams(){
- const today=dateKeyLocal(new Date()),events=[];
+ const today=dateKeyLocal(new Date()),todayMs=new Date(today+'T00:00:00').getTime(),events=[];
  (DB.courses||[]).forEach(c=>{
   const parts=String(c.course||'').split('-');
   if(parts.length===1&&(DB.courses||[]).some(x=>String(x.course||'').toUpperCase().endsWith('-'+String(c.course||'').toUpperCase())))return;
   const count=parts.length===2?DB.students.filter(s=>String(s.licenseClass||'').trim().toUpperCase()===parts[0]&&String(s.course||'').trim().toUpperCase()===parts[1]).length:DB.students.filter(s=>String(s.course||'').trim().toUpperCase()===String(c.course||'').trim().toUpperCase()).length;
-  const exam=c.examDate&&String(c.examDate).slice(0,10)>=today?String(c.examDate).slice(0,10):'';
-  const grad=c.graduationDate&&String(c.graduationDate).slice(0,10)>=today?String(c.graduationDate).slice(0,10):'';
-  if(exam||grad)events.push({course:c.course,count,exam,grad,nearest:[exam,grad].filter(Boolean).sort()[0]});
+  const exam=c.examDate?String(c.examDate).slice(0,10):'';
+  const grad=c.graduationDate?String(c.graduationDate).slice(0,10):'';
+  if(!exam&&!grad)return;
+  const dates=[exam,grad].filter(Boolean);
+  const distance=Math.min(...dates.map(d=>Math.abs(new Date(d+'T00:00:00').getTime()-todayMs)));
+  events.push({course:c.course,count,exam,grad,distance,latest:dates.sort().at(-1)});
  });
- events.sort((a,b)=>a.nearest.localeCompare(b.nearest));
- const el=document.getElementById('upcomingExams');
- el.innerHTML=events.length?events.map(e=>`<div class="course-exam-card"><div class="course-exam-title"><b>${esc(e.course)}</b><span>${e.count} học viên</span></div><div class="course-exam-split"><div class="course-exam-half grad-half"><div class="course-exam-label">TỐT NGHIỆP</div><div class="course-exam-date">${e.grad?esc(fmtDateVN(e.grad)):'Chưa đặt lịch'}</div>${e.grad?`<small>${daysUntil(e.grad)===0?'Hôm nay':'Còn '+daysUntil(e.grad)+' ngày'}</small>`:''}</div><div class="course-exam-half exam-half"><div class="course-exam-label">SÁT HẠCH</div><div class="course-exam-date">${e.exam?esc(fmtDateVN(e.exam)):'Chưa đặt lịch'}</div>${e.exam?`<small>${daysUntil(e.exam)===0?'Hôm nay':'Còn '+daysUntil(e.exam)+' ngày'}</small>`:''}</div></div></div>`).join(''):'<div class="notice">Chưa có kỳ thi sắp tới. Hãy cập nhật trong mục Quản lý Khóa học.</div>';
+ events.sort((a,b)=>a.distance-b.distance||String(a.course).localeCompare(String(b.course),'vi',{numeric:true}));
+ const shown=events.slice(0,10),el=document.getElementById('upcomingExams');
+ const eventCell=(label,date,kind)=>{if(!date)return `<div class="course-exam-half ${kind}-half"><div class="course-exam-label">${label}</div><div class="course-exam-date">Chưa đặt lịch</div></div>`;const past=date<today;const days=daysUntil(date);return `<div class="course-exam-half ${kind}-half"><div class="course-exam-label">${label}</div><div class="course-exam-date">${past?'Đã thi ngày ':' '}${esc(fmtDateVN(date))}</div>${!past?`<small>${days===0?'Hôm nay':'Còn '+days+' ngày'}</small>`:''}</div>`};
+ el.innerHTML=shown.length?shown.map(e=>`<div class="course-exam-card"><div class="course-exam-title"><b>${esc(e.course)}</b><span>${e.count} học viên</span></div><div class="course-exam-split">${eventCell('TỐT NGHIỆP',e.grad,'grad')}${eventCell('SÁT HẠCH',e.exam,'exam')}</div></div>`).join(''):'<div class="notice">Chưa có lịch thi được thiết lập. Hãy cập nhật trong mục Quản lý Khóa học.</div>';
 }
+
 function latestStudentExam_(studentId){
  return (DB.examResults||[]).filter(x=>String(x.studentId)===String(studentId))
   .sort((a,b)=>String(b.examDate||'').localeCompare(String(a.examDate||''))||String(b.createdAt||'').localeCompare(String(a.createdAt||'')))[0]||null;
@@ -702,18 +709,11 @@ function normalizeBookingMatchText(value){
 function normalizeAdminSearchText(value){return normalizeBookingMatchText(value)}
 function normalizeVietnameseSearch(value){
  return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
-   .replace(/[đĐ]/g,'d').toLocaleLowerCase('vi').replace(/\s+/g,' ').trim();
+   .replace(/[đĐ]/g,'d').toLocaleLowerCase('vi').replace(/[^a-z0-9]+/g,' ').trim();
 }
 function matchesVietnameseSearch(fields,query){
- const raw=String(query||'').trim();
- if(!raw)return true;
- // Nếu người dùng gõ dấu, giữ dấu để lọc đúng cách viết; nếu không dấu, tìm không phân biệt dấu.
- const hasVietnameseMark=/[À-ỹđĐ]/i.test(raw);
- if(hasVietnameseMark){
-  const q=raw.normalize('NFC').toLocaleLowerCase('vi').replace(/\s+/g,' ').trim();
-  return fields.some(v=>String(v||'').normalize('NFC').toLocaleLowerCase('vi').includes(q));
- }
- const q=normalizeVietnameseSearch(raw);
+ const q=normalizeVietnameseSearch(query);
+ if(!q)return true;
  return fields.some(v=>normalizeVietnameseSearch(v).includes(q));
 }
 
@@ -1211,7 +1211,17 @@ function removeExamResult(id){const x=(DB.examResults||[]).find(r=>String(r.id)=
 function openTransfer(id){const sid=id||Array.from(selectedStudentIds)[0];if(!sid){toast('Vui lòng chọn học viên trước');return}const s=DB.students.find(x=>String(x.id)===String(sid));if(!s)return;document.getElementById('transferStudentId').value=sid;document.getElementById('transferStudentLabel').textContent=s.name+' · '+(s.course||'Chưa có khóa');document.getElementById('transferToCourse').value='';document.getElementById('transferHoursMode').value='keep';document.getElementById('transferNote').value='';document.getElementById('transferDate').value=dateKeyLocal(new Date());openModal('transferModal')}
 function saveTransferUI(){adminRunner.withSuccessHandler(d=>{DB=d;closeModal('transferModal');selectedStudentIds.clear();renderAll();toast('Đã chuyển khóa và lưu lịch sử khóa cũ')}).withFailureHandler(e=>toast(e.message||String(e))).transferStudentCourse({studentId:val('transferStudentId'),toCourse:val('transferToCourse'),hoursMode:val('transferHoursMode'),date:val('transferDate'),note:val('transferNote')})}
 function openResume(id){const s=DB.students.find(x=>String(x.id)===String(id));if(!s)return;const status=prompt('Chọn trạng thái khi quay lại: nhập K để về Khóa chính hoặc T để về Tái khám','K');if(!status)return;const next=status.toUpperCase()==='T'?'Tái khám':'Khóa chính';adminRunner.withSuccessHandler(d=>{DB=d;renderAll();toast('Đã cập nhật trạng thái: '+next)}).withFailureHandler(e=>toast(e.message||String(e))).updateStudentLearningStatus({studentId:id,status:next})}
-function renderArchive(){const q=(document.getElementById('archiveSearch')?.value||'').toLowerCase();const rows=DB.students.filter(s=>String(s.status)==='Đã hoàn thành'||(DB.studentHistory||[]).some(x=>String(x.studentId)===String(s.id)&&x.eventType==='Chuyển khóa'));document.getElementById('archiveRows').innerHTML=rows.filter(s=>[s.name,s.course].join(' ').toLowerCase().includes(q)).map(s=>{const exams=(DB.examResults||[]).filter(x=>String(x.studentId)===String(s.id));const hist=(DB.studentHistory||[]).filter(x=>String(x.studentId)===String(s.id));return `<tr><td><b>${esc(s.name)}</b></td><td>${esc(courseKeyForStudent(s)||s.course||'')}</td><td>${esc(s.status||'')}</td><td>${exams.length} lần thi</td><td>${hist.length} sự kiện</td><td><button class="btn secondary" onclick="openArchiveStudent('${String(s.id).replace(/'/g, '&#39;')}')">Xem hồ sơ</button> <button class="btn secondary" onclick="openResume('${String(s.id).replace(/'/g, '&#39;')}')">Khôi phục</button></td></tr>`}).join('')||emptyRow(6,'Chưa có hồ sơ lưu trữ')}
+function renderArchive(){
+ const q=document.getElementById('archiveSearch')?.value||'';
+ const rows=DB.students.filter(s=>String(s.status)==='Đã hoàn thành'||(DB.studentHistory||[]).some(x=>String(x.studentId)===String(s.id)&&x.eventType==='Chuyển khóa'));
+ document.getElementById('archiveRows').innerHTML=rows.filter(s=>matchesVietnameseSearch([s.name,s.code,s.course,courseKeyForStudent(s)],q)).map(s=>{
+  const exams=(DB.examResults||[]).filter(x=>String(x.studentId)===String(s.id));
+  const hist=(DB.studentHistory||[]).filter(x=>String(x.studentId)===String(s.id));
+  const sid=String(s.id).replace(/'/g,'&#39;');
+  return `<tr><td><b>${esc(s.name)}</b></td><td>${esc(courseKeyForStudent(s)||s.course||'')}</td><td>${esc(s.status||'')}</td><td>${exams.length} lần thi</td><td>${hist.length} sự kiện</td><td><div class="actions"><button class="btn secondary" onclick="openArchiveStudent('${sid}')">Xem hồ sơ</button><button class="btn secondary" onclick="openResume('${sid}')">Khôi phục</button><button class="btn danger" onclick="removeStudent('${sid}')">Xóa</button></div></td></tr>`
+ }).join('')||emptyRow(6,'Chưa có hồ sơ lưu trữ');
+}
+
 function openArchiveStudent(id){const s=DB.students.find(x=>String(x.id)===String(id));if(!s)return;const rows=DB.sessions.filter(x=>String(x.studentId)===String(id)).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||String(b.startTime||'').localeCompare(String(a.startTime||'')));const sa=rows.filter(x=>x.type==='saHinh').reduce((n,x)=>n+Number(x.hours||0),0),road=rows.filter(x=>x.type==='duongTruong').reduce((n,x)=>n+Number(x.hours||0),0);document.getElementById('archiveDetailTitle').textContent=s.name+' · '+(courseKeyForStudent(s)||s.course||'Chưa có khóa');document.getElementById('archiveDetailSa').textContent=fmtHoursVN(sa);document.getElementById('archiveDetailRoad').textContent=fmtHoursVN(road);document.getElementById('archiveDetailAll').textContent=fmtHoursVN(sa+road);document.getElementById('archiveDetailRows').innerHTML=rows.map(x=>`<tr><td>${esc(fmtDateVN(x.date))}</td><td>${esc(typeName(x.type))}</td><td>${esc(fmtTimeVN(x.startTime))} – ${esc(fmtTimeVN(x.endTime))}</td><td><b>${fmtHoursVN(x.hours)}</b></td><td>${esc(x.teacher||'')}</td><td>${esc(x.vehicle||'')}</td><td>${esc(x.note||'')}</td></tr>`).join('')||emptyRow(7,'Học viên chưa có phiên học');
  const exams=(DB.examResults||[]).filter(x=>String(x.studentId)===String(id)).sort((a,b)=>String(b.examDate||'').localeCompare(String(a.examDate||''))||Number(b.attempt||0)-Number(a.attempt||0));
  document.getElementById('archiveExamRows').innerHTML=exams.map(x=>`<tr><td>${esc(fmtDateVN(x.examDate))}</td><td>${esc(x.course||'')}</td><td><b class="${x.result==='Đậu'?'exam-pass':'exam-fail'}">${esc(x.result||'')}</b></td><td>${esc(String(x.failCodes||'').replace(/;/g,', ')||'—')}</td><td>${esc(x.note||'')}</td><td><div class="actions"><button class="btn secondary" type="button" onclick="openEditExamResult('${String(x.id).replace(/'/g, '&#39;')}')">Sửa</button><button class="btn danger" type="button" onclick="removeExamResult('${String(x.id).replace(/'/g, '&#39;')}')">Xóa</button></div></td></tr>`).join('')||emptyRow(6,'Chưa ghi nhận lần thi nào');
