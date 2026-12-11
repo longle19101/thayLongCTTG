@@ -121,7 +121,7 @@
 }
 
 /* Dashboard course exam split cards and missing-session alerts */
-.course-exam-card{border:1px solid #e4e8f5;border-radius:14px;padding:11px;background:#fff;box-shadow:0 5px 16px #28346b0a}
+.course-exam-passrate{margin-top:8px;padding:7px 10px;border-radius:9px;background:#f1f5f9;color:#475569;font-size:12px}.course-exam-passrate b{color:#1e293b}.course-exam-card{border:1px solid #e4e8f5;border-radius:14px;padding:11px;background:#fff;box-shadow:0 5px 16px #28346b0a}
 .course-exam-title{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:9px;color:#29345f}
 .course-exam-title span{font-size:11px;color:#737d9b}
 .course-exam-split{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -402,15 +402,47 @@ function renderDashboard(){
  document.getElementById('mPending').textContent=missing.length;
  const alertEl=document.getElementById('missingPracticeContent');
  if(alertEl){const expanded=window.missingAlertsExpanded===true;const shown=expanded?missing:missing.slice(0,5);alertEl.innerHTML=missing.length?`<div class="dashboard-alert-summary">Có <b>${missing.length}</b> học viên chưa có đủ lịch học Sa hình và Đường trường</div><div class="dashboard-alert-list">${shown.map(({s,hasSa,hasRoad})=>`<div class="dashboard-alert-row" onclick="openStudentSessions('${s.id}')"><div class="dashboard-alert-name"><b>${esc(s.name)}</b><small>${esc(courseKeyForStudent(s))}</small></div><div class="dashboard-alert-tags">${!hasSa?'<span class="missing-tag sa-missing">Thiếu Sa hình</span>':''}${!hasRoad?'<span class="missing-tag road-missing">Thiếu Đường trường</span>':''}</div></div>`).join('')}</div>${missing.length>5?`<div class="dashboard-alert-actions"><button class="btn secondary" onclick="toggleMissingAlerts()">${expanded?'Show less':'Show more'}</button></div>`:''}`:'<div class="dashboard-all-clear">✓ Tất cả học viên đều đã có lịch học Sa hình và Đường trường.</div>'}
- const sorted=[...activeStudents].sort(courseSort);
+ // Các khóa chính đã qua ngày sát hạch được đưa xuống cuối bảng tiến độ.
+ const sorted=[...activeStudents].sort((a,b)=>{
+  const aPast=courseExamDatePassedForStudent(a)?1:0;
+  const bPast=courseExamDatePassedForStudent(b)?1:0;
+  return aPast-bPast||courseSort(a,b);
+ });
  const progressNameQ=document.getElementById('progressNameSearch')?.value||'';
  const progressCourseQ=document.getElementById('progressCourseSearch')?.value||'';
  const progressFiltered=sorted.filter(s=>matchesVietnameseSearch([s.name,s.code],progressNameQ)&&matchesVietnameseSearch([s.course,courseKeyForStudent(s)],progressCourseQ));
  document.getElementById('progressRows').innerHTML=progressFiltered.map(s=>{let a=hours(s.id,'saHinh'),b=hours(s.id,'duongTruong'),last=latestPracticeDate(s.id),hasSa=DB.sessions.some(x=>String(x.studentId)===String(s.id)&&x.type==='saHinh'),hasRoad=DB.sessions.some(x=>String(x.studentId)===String(s.id)&&x.type==='duongTruong');return `<tr class="dashboard-student-row" onclick="openStudentSessions('${s.id}')"><td><b>${esc(s.name)}</b><div class="sub">${esc(s.code||'')}</div></td><td>${esc(courseKeyForStudent(s))}</td><td>${esc(s.licenseClass||'')}</td><td><span class="pill gray">${esc(s.status||'Khóa chính')}</span></td><td>${hasSa?`<b>${fmtHoursVN(a)}</b>`:`<span class="missing-hours">Chưa có lịch</span>`}</td><td>${hasRoad?`<b>${fmtHoursVN(b)}</b>`:`<span class="missing-hours">Chưa có lịch</span>`}</td><td>${last?esc(fmtDateVN(last)):'—'}</td></tr>`}).join('')||emptyRow(7,'Chưa có học viên');
  renderUpcomingExams();
 }
+function courseExamDatePassedForStudent(student){
+ const key=String(courseKeyForStudent(student)||'').trim().toUpperCase();
+ const course=(DB.courses||[]).find(c=>String(c.course||'').trim().toUpperCase()===key);
+ const exam=String(course?.examDate||'').slice(0,10);
+ return !!exam && exam<dateKeyLocal(new Date());
+}
 function toggleMissingAlerts(){window.missingAlertsExpanded=window.missingAlertsExpanded!==true;renderDashboard()}
 function openStudentSessions(studentId){const s=DB.students.find(x=>String(x.id)===String(studentId));if(!s)return;const rows=DB.sessions.filter(x=>String(x.studentId)===String(studentId)).sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.startTime||'').localeCompare(String(a.startTime||'')));const sa=rows.filter(x=>x.type==='saHinh').reduce((n,x)=>n+Number(x.hours||0),0),road=rows.filter(x=>x.type==='duongTruong').reduce((n,x)=>n+Number(x.hours||0),0);document.getElementById('studentSessionsTitle').textContent='Lịch sử học: '+s.name;document.getElementById('studentSessionsSubtitle').textContent=(s.code?'Mã HV: '+s.code+' · ':'')+'Khóa: '+courseKeyForStudent(s)+' · '+rows.length+' phiên học';document.getElementById('detailSa').textContent=fmtHoursVN(sa);document.getElementById('detailRoad').textContent=fmtHoursVN(road);document.getElementById('detailAll').textContent=fmtHoursVN(sa+road);document.getElementById('studentSessionsRows').innerHTML=rows.map(x=>`<tr><td>${esc(fmtDateVN(x.date))}</td><td>${typeName(x.type)}</td><td>${esc(fmtTimeVN(x.startTime))} – ${esc(fmtTimeVN(x.endTime))}</td><td><b>${fmtHoursVN(x.hours)}</b></td><td>${esc(x.teacher)}</td><td>${esc(x.vehicle)}</td><td>${esc(x.note)}</td></tr>`).join('')||emptyRow(7,'Học viên chưa có phiên học nào');openModal('studentSessionsModal')}
+function courseExamPassStats(courseName){
+ const key=String(courseName||'').trim().toUpperCase();
+ const students=(DB.students||[]).filter(s=>String(courseKeyForStudent(s)||'').trim().toUpperCase()===key);
+ const total=students.length;
+ let passed=0,failed=0;
+ students.forEach(student=>{
+  const attempts=(DB.examResults||[]).filter(x=>String(x.studentId)===String(student.id))
+   .filter(x=>{
+    const examCourse=String(x.course||'').trim().toUpperCase();
+    return !examCourse || examCourse===key || examCourse===String(student.course||'').trim().toUpperCase();
+   })
+   .sort((a,b)=>String(b.examDate||'').localeCompare(String(a.examDate||''))||String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
+  const latest=attempts[0];
+  if(!latest)return;
+  if(String(latest.result||'').trim()==='Đậu')passed++;
+  else if(String(latest.result||'').trim()==='Rớt')failed++;
+ });
+ const pending=Math.max(0,total-passed-failed);
+ const pct=n=>total?Math.round(n*1000/total)/10:0;
+ return {total,passed,failed,pending,passPct:pct(passed),failPct:pct(failed)};
+}
 function renderUpcomingExams(){
  const today=dateKeyLocal(new Date()),todayMs=new Date(today+'T00:00:00').getTime(),events=[];
  (DB.courses||[]).forEach(c=>{
@@ -422,12 +454,13 @@ function renderUpcomingExams(){
   if(!exam&&!grad)return;
   const dates=[exam,grad].filter(Boolean);
   const distance=Math.min(...dates.map(d=>Math.abs(new Date(d+'T00:00:00').getTime()-todayMs)));
-  events.push({course:c.course,count,exam,grad,distance,latest:dates.sort().at(-1)});
+  const stats=courseExamPassStats(c.course);
+  events.push({course:c.course,count,exam,grad,distance,latest:dates.sort().at(-1),stats});
  });
  events.sort((a,b)=>a.distance-b.distance||String(a.course).localeCompare(String(b.course),'vi',{numeric:true}));
  const shown=events.slice(0,10),el=document.getElementById('upcomingExams');
  const eventCell=(label,date,kind)=>{if(!date)return `<div class="course-exam-half ${kind}-half"><div class="course-exam-label">${label}</div><div class="course-exam-date">Chưa đặt lịch</div></div>`;const past=date<today;const days=daysUntil(date);return `<div class="course-exam-half ${kind}-half"><div class="course-exam-label">${label}</div><div class="course-exam-date">${past?'Đã thi ngày ':' '}${esc(fmtDateVN(date))}</div>${!past?`<small>${days===0?'Hôm nay':'Còn '+days+' ngày'}</small>`:''}</div>`};
- el.innerHTML=shown.length?shown.map(e=>`<div class="course-exam-card"><div class="course-exam-title"><b>${esc(e.course)}</b><span>${e.count} học viên</span></div><div class="course-exam-split">${eventCell('TỐT NGHIỆP',e.grad,'grad')}${eventCell('SÁT HẠCH',e.exam,'exam')}</div></div>`).join(''):'<div class="notice">Chưa có lịch thi được thiết lập. Hãy cập nhật trong mục Quản lý Khóa học.</div>';
+ el.innerHTML=shown.length?shown.map(e=>`<div class="course-exam-card"><div class="course-exam-title"><b>${esc(e.course)}</b><span>${e.count} học viên</span></div><div class="course-exam-split">${eventCell('TỐT NGHIỆP',e.grad,'grad')}${eventCell('SÁT HẠCH',e.exam,'exam')}</div><div class="course-exam-passrate"><b>Tỉ lệ SH:</b> Đậu ${e.stats.passPct}% · Rớt ${e.stats.failPct}% · Chưa thi ${e.stats.pending} HV</div></div>`).join(''):'<div class="notice">Chưa có lịch thi được thiết lập. Hãy cập nhật trong mục Quản lý Khóa học.</div>';
 }
 
 function latestStudentExam_(studentId){
@@ -1229,7 +1262,7 @@ function openArchiveStudent(id){const s=DB.students.find(x=>String(x.id)===Strin
  document.getElementById('archiveCourseHistoryRows').innerHTML=history.map(x=>`<tr><td>${esc(fmtDateVN(x.date))}</td><td>${esc(x.eventType||'')}</td><td>${esc(x.fromCourse||'—')}</td><td>${esc(x.toCourse||'—')}</td><td>${esc(x.status||'')}</td><td>${esc(x.note||'')}</td></tr>`).join('')||emptyRow(6,'Chưa có lịch sử khóa/trạng thái');
  openModal('archiveStudentDetailModal')}
 
-function renderCourses(){const el=document.getElementById('courseRows');if(!el)return;el.innerHTML=(DB.courses||[]).slice().sort((a,b)=>String(a.course).localeCompare(String(b.course),'vi',{numeric:true})).map(c=>`<div class="course-row"><div><b>${esc(c.course)}</b><div class="sub">Tốt nghiệp: ${esc(c.graduationDate?fmtDateVN(c.graduationDate):'Chưa đặt')} · Sát hạch: ${esc(c.examDate?fmtDateVN(c.examDate):'Chưa đặt')}</div></div><div class="actions"><button class="btn secondary" onclick="editCourse('${c.id}')">Sửa</button><button class="btn danger" onclick="removeCourse('${c.id}')">Xóa</button></div></div>`).join('')||'<div class="empty">Chưa có khóa học</div>'}
+function renderCourses(){const el=document.getElementById('courseRows');if(!el)return;el.innerHTML=(DB.courses||[]).slice().sort((a,b)=>String(a.course).localeCompare(String(b.course),'vi',{numeric:true})).map(c=>{const st=courseExamPassStats(c.course);return `<div class="course-row"><div><b>${esc(c.course)}</b><div class="sub">Tốt nghiệp: ${esc(c.graduationDate?fmtDateVN(c.graduationDate):'Chưa đặt')} · Sát hạch: ${esc(c.examDate?fmtDateVN(c.examDate):'Chưa đặt')}</div><div class="course-exam-passrate"><b>Tỉ lệ đậu SH:</b> ${st.passPct}% · <b>Trượt:</b> ${st.failPct}% · <b>Chưa có kết quả:</b> ${st.pending}/${st.total} HV</div></div><div class="actions"><button class="btn secondary" onclick="editCourse('${c.id}')">Sửa</button><button class="btn danger" onclick="removeCourse('${c.id}')">Xóa</button></div></div>`}).join('')||'<div class="empty">Chưa có khóa học</div>'}
 function resetCourseForm(){['courseId','courseName','courseGraduation','courseExam','courseNote'].forEach(id=>document.getElementById(id).value='')}
 function editCourse(id){const c=(DB.courses||[]).find(x=>String(x.id)===String(id));if(!c)return;document.getElementById('courseId').value=c.id;document.getElementById('courseName').value=c.course||'';document.getElementById('courseGraduation').value=c.graduationDate||'';document.getElementById('courseExam').value=c.examDate||'';document.getElementById('courseNote').value=c.note||'';window.scrollTo(0,0)}
 function saveCourseUI(){const d={id:val('courseId'),course:val('courseName'),graduationDate:val('courseGraduation'),examDate:val('courseExam'),note:val('courseNote')};adminRunner.withSuccessHandler(data=>{DB=data;resetCourseForm();renderAll();toast('Đã lưu khóa học')}).withFailureHandler(e=>toast(e.message||String(e))).saveCourse(d)}
