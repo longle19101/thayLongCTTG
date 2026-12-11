@@ -422,9 +422,12 @@ function courseExamDatePassedForStudent(student){
 }
 function toggleMissingAlerts(){window.missingAlertsExpanded=window.missingAlertsExpanded!==true;renderDashboard()}
 function openStudentSessions(studentId){const s=DB.students.find(x=>String(x.id)===String(studentId));if(!s)return;const rows=DB.sessions.filter(x=>String(x.studentId)===String(studentId)).sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.startTime||'').localeCompare(String(a.startTime||'')));const sa=rows.filter(x=>x.type==='saHinh').reduce((n,x)=>n+Number(x.hours||0),0),road=rows.filter(x=>x.type==='duongTruong').reduce((n,x)=>n+Number(x.hours||0),0);document.getElementById('studentSessionsTitle').textContent='Lịch sử học: '+s.name;document.getElementById('studentSessionsSubtitle').textContent=(s.code?'Mã HV: '+s.code+' · ':'')+'Khóa: '+courseKeyForStudent(s)+' · '+rows.length+' phiên học';document.getElementById('detailSa').textContent=fmtHoursVN(sa);document.getElementById('detailRoad').textContent=fmtHoursVN(road);document.getElementById('detailAll').textContent=fmtHoursVN(sa+road);document.getElementById('studentSessionsRows').innerHTML=rows.map(x=>`<tr><td>${esc(fmtDateVN(x.date))}</td><td>${typeName(x.type)}</td><td>${esc(fmtTimeVN(x.startTime))} – ${esc(fmtTimeVN(x.endTime))}</td><td><b>${fmtHoursVN(x.hours)}</b></td><td>${esc(x.teacher)}</td><td>${esc(x.vehicle)}</td><td>${esc(x.note)}</td></tr>`).join('')||emptyRow(7,'Học viên chưa có phiên học nào');openModal('studentSessionsModal')}
+function isVirtualStudentRecord_(student){
+ return !!(student&&(student.isVirtual===true||String(student.isVirtual).trim().toLowerCase()==='true'));
+}
 function courseExamPassStats(courseName){
  const key=String(courseName||'').trim().toUpperCase();
- const students=(DB.students||[]).filter(s=>String(courseKeyForStudent(s)||'').trim().toUpperCase()===key);
+ const students=(DB.students||[]).filter(s=>!isVirtualStudentRecord_(s)&&String(courseKeyForStudent(s)||'').trim().toUpperCase()===key);
  const total=students.length;
  let passed=0,failed=0;
  students.forEach(student=>{
@@ -448,7 +451,7 @@ function renderUpcomingExams(){
  (DB.courses||[]).forEach(c=>{
   const parts=String(c.course||'').split('-');
   if(parts.length===1&&(DB.courses||[]).some(x=>String(x.course||'').toUpperCase().endsWith('-'+String(c.course||'').toUpperCase())))return;
-  const count=parts.length===2?DB.students.filter(s=>String(s.licenseClass||'').trim().toUpperCase()===parts[0]&&String(s.course||'').trim().toUpperCase()===parts[1]).length:DB.students.filter(s=>String(s.course||'').trim().toUpperCase()===String(c.course||'').trim().toUpperCase()).length;
+  const count=parts.length===2?DB.students.filter(s=>!isVirtualStudentRecord_(s)&&String(s.licenseClass||'').trim().toUpperCase()===parts[0]&&String(s.course||'').trim().toUpperCase()===parts[1]).length:DB.students.filter(s=>!isVirtualStudentRecord_(s)&&String(s.course||'').trim().toUpperCase()===String(c.course||'').trim().toUpperCase()).length;
   const exam=c.examDate?String(c.examDate).slice(0,10):'';
   const grad=c.graduationDate?String(c.graduationDate).slice(0,10):'';
   if(!exam&&!grad)return;
@@ -483,6 +486,10 @@ function renderStudents(){
    !['Đã hoàn thành'].includes(String(s.status))&&
    (!ff||fail.codes.includes(ff))&&
    matchesVietnameseSearch([s.name,s.code,s.birthYear,s.course,s.phone,s.address],q);
+ }).sort((a,b)=>{
+  const aPast=courseExamDatePassedForStudent(a)?1:0;
+  const bPast=courseExamDatePassedForStudent(b)?1:0;
+  return aPast-bPast;
  });
  document.getElementById('studentRows').innerHTML=filtered.map(s=>{
   const fail=studentLatestFail_(s.id);
