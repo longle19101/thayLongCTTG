@@ -406,7 +406,7 @@ function fmtDateTimeVN(date,time){return [fmtDateVN(date),fmtTimeVN(time)].filte
 function fmtHoursVN(hoursValue){let mins=Math.round(Number(hoursValue||0)*60);if(mins<=0)return '0h';const h=Math.floor(mins/60),m=mins%60;return h+'h'+(m?String(m)+'p':'')}
 const STATUS_ORDER={'Khóa chính':0,'Tái khám':1,'Bảo lưu (Trước DAT)':2,'Bảo lưu (Sau DAT)':3,'Chuyển khóa':4};
 // Mã khóa dạng HẠNG-KHÓA (ví dụ C1-K73) chỉ khớp đúng cả hạng và khóa của học viên.
-function courseKeyForStudent(s){const cls=String(s.licenseClass||'').trim().toUpperCase(),course=String(s.course||'').trim().toUpperCase();const composite=cls+'-'+course;return (DB.courses||[]).some(c=>String(c.course||'').trim().toUpperCase()===composite)?composite:(s.course||'')}
+function courseKeyForStudent(s){const cls=String(s.licenseClass||'').trim().toUpperCase(),course=String(s.course||'').trim().toUpperCase();if(!course)return '';if(!cls)return String(s.course||'').trim();if(course===cls||course.startsWith(cls+'-'))return String(s.course||'').trim();return cls+'-'+String(s.course||'').trim()}
 function courseSort(a,b){return String(courseKeyForStudent(a)).localeCompare(String(courseKeyForStudent(b)),'vi',{numeric:true,sensitivity:'base'})||((STATUS_ORDER[a.status]??99)-(STATUS_ORDER[b.status]??99))||String(a.name||'').localeCompare(String(b.name||''),'vi',{sensitivity:'base'})}
 function daysUntil(dateStr){if(!dateStr)return null;const d=new Date(dateStr+'T00:00:00');const t=new Date();t.setHours(0,0,0,0);return Math.ceil((d-t)/86400000)}
 function renderAll(){renderDashboard();renderStudents();renderSessions();fillSelects();renderHistory();renderBookings();renderSettings();renderCourses();renderArchive()}
