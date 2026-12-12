@@ -408,6 +408,42 @@ const STATUS_ORDER={'Khóa chính':0,'Tái khám':1,'Bảo lưu (Trước DAT)':
 // Mã khóa dạng HẠNG-KHÓA (ví dụ C1-K73) chỉ khớp đúng cả hạng và khóa của học viên.
 function courseKeyForStudent(s){const cls=String(s.licenseClass||'').trim().toUpperCase(),course=String(s.course||'').trim().toUpperCase();if(!course)return '';if(!cls)return String(s.course||'').trim();if(course===cls||course.startsWith(cls+'-'))return String(s.course||'').trim();return cls+'-'+String(s.course||'').trim()}
 function courseSort(a,b){return String(courseKeyForStudent(a)).localeCompare(String(courseKeyForStudent(b)),'vi',{numeric:true,sensitivity:'base'})||((STATUS_ORDER[a.status]??99)-(STATUS_ORDER[b.status]??99))||String(a.name||'').localeCompare(String(b.name||''),'vi',{sensitivity:'base'})}
+// Thứ tự hiển thị thống nhất cho menu Tổng quan và Học viên:
+// 1) Khóa chính trước; khóa lớn đứng trên.
+// 2) Các trạng thái còn lại sau; khóa nhỏ đứng trên.
+// 3) Giữ quy tắc khóa đã qua ngày sát hạch xuống sau trong cùng nhóm trạng thái.
+function studentDisplaySort(a,b){
+ const aMain=String(a.status||'Khóa chính')==='Khóa chính'?0:1;
+ const bMain=String(b.status||'Khóa chính')==='Khóa chính'?0:1;
+ if(aMain!==bMain)return aMain-bMain;
+ const aPast=courseExamDatePassedForStudent(a)?1:0;
+ const bPast=courseExamDatePassedForStudent(b)?1:0;
+ if(aPast!==bPast)return aPast-bPast;
+ const aCourse=String(courseKeyForStudent(a)||'');
+ const bCourse=String(courseKeyForStudent(b)||'');
+ const aNumMatch=aCourse.match(/(\\d+)\\s*$/);
+ const bNumMatch=bCourse.match(/(\\d+)\\s*$/);
+ const aNum=aNumMatch?Number(aNumMatch[1]):NaN;
+ const bNum=bNumMatch?Number(bNumMatch[1]):NaN;
+ let courseCmp=0;
+ if(Number.isFinite(aNum)&&Number.isFinite(bNum)){
+  if(aMain===0){
+   // Khóa kép theo cặp lẻ/chẵn: K69-K70, K71-K72, K73-K74...
+   // Trong cùng một cặp, khóa nhỏ thi trước nên đứng trước.
+   const aPairStart=aNum%2===0?aNum-1:aNum;
+   const bPairStart=bNum%2===0?bNum-1:bNum;
+   courseCmp=aPairStart===bPairStart?(aNum-bNum):(bPairStart-aPairStart);
+  }else{
+   courseCmp=aNum-bNum;
+  }
+ }else{
+  courseCmp=aCourse.localeCompare(bCourse,'vi',{numeric:true,sensitivity:'base'});
+  if(aMain===0)courseCmp=-courseCmp;
+ }
+ if(courseCmp)return courseCmp;
+ const statusCmp=(STATUS_ORDER[a.status]??99)-(STATUS_ORDER[b.status]??99);
+ return statusCmp||String(a.name||'').localeCompare(String(b.name||''),'vi',{sensitivity:'base'});
+}
 function daysUntil(dateStr){if(!dateStr)return null;const d=new Date(dateStr+'T00:00:00');const t=new Date();t.setHours(0,0,0,0);return Math.ceil((d-t)/86400000)}
 function renderAll(){renderDashboard();renderStudents();renderSessions();fillSelects();renderHistory();renderBookings();renderSettings();renderCourses();renderArchive()}
 document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>showPage(b.dataset.page));
@@ -423,11 +459,7 @@ function renderDashboard(){
  const alertEl=document.getElementById('missingPracticeContent');
  if(alertEl){const expanded=window.missingAlertsExpanded===true;const shown=expanded?missing:missing.slice(0,5);alertEl.innerHTML=missing.length?`<div class="dashboard-alert-summary">Có <b>${missing.length}</b> học viên chưa có đủ lịch học Sa hình và Đường trường</div><div class="dashboard-alert-list">${shown.map(({s,hasSa,hasRoad})=>`<div class="dashboard-alert-row" onclick="openStudentSessions('${s.id}')"><div class="dashboard-alert-name"><b>${esc(s.name)}</b><small>${esc(courseKeyForStudent(s))}</small></div><div class="dashboard-alert-tags">${!hasSa?'<span class="missing-tag sa-missing">Thiếu Sa hình</span>':''}${!hasRoad?'<span class="missing-tag road-missing">Thiếu Đường trường</span>':''}</div></div>`).join('')}</div>${missing.length>5?`<div class="dashboard-alert-actions"><button class="btn secondary" onclick="toggleMissingAlerts()">${expanded?'Show less':'Show more'}</button></div>`:''}`:'<div class="dashboard-all-clear">✓ Tất cả học viên đều đã có lịch học Sa hình và Đường trường.</div>'}
  // Các khóa chính đã qua ngày sát hạch được đưa xuống cuối bảng tiến độ.
- const sorted=[...activeStudents].sort((a,b)=>{
-  const aPast=courseExamDatePassedForStudent(a)?1:0;
-  const bPast=courseExamDatePassedForStudent(b)?1:0;
-  return aPast-bPast||courseSort(a,b);
- });
+ const sorted=[...activeStudents].sort(studentDisplaySort);
  const progressNameQ=document.getElementById('progressNameSearch')?.value||'';
  const progressCourseQ=document.getElementById('progressCourseSearch')?.value||'';
  const progressFiltered=sorted.filter(s=>matchesVietnameseSearch([s.name,s.code],progressNameQ)&&matchesVietnameseSearch([s.course,courseKeyForStudent(s)],progressCourseQ));
@@ -506,11 +538,7 @@ function renderStudents(){
    !['Đã hoàn thành'].includes(String(s.status))&&
    (!ff||fail.codes.includes(ff))&&
    matchesVietnameseSearch([s.name,s.code,s.birthYear,s.course,s.phone,s.address],q);
- }).sort((a,b)=>{
-  const aPast=courseExamDatePassedForStudent(a)?1:0;
-  const bPast=courseExamDatePassedForStudent(b)?1:0;
-  return aPast-bPast;
- });
+ }).sort(studentDisplaySort);
  document.getElementById('studentRows').innerHTML=filtered.map(s=>{
   const fail=studentLatestFail_(s.id);
   const failText=fail.codes.length?fail.codes.join(', '):'—';
