@@ -416,31 +416,29 @@ function studentDisplaySort(a,b){
  const aMain=String(a.status||'Khóa chính')==='Khóa chính'?0:1;
  const bMain=String(b.status||'Khóa chính')==='Khóa chính'?0:1;
  if(aMain!==bMain)return aMain-bMain;
- const aPast=courseExamDatePassedForStudent(a)?1:0;
- const bPast=courseExamDatePassedForStudent(b)?1:0;
- if(aPast!==bPast)return aPast-bPast;
  const aCourse=String(courseKeyForStudent(a)||'');
  const bCourse=String(courseKeyForStudent(b)||'');
- const aNumMatch=aCourse.match(/(\\d+)\\s*$/);
- const bNumMatch=bCourse.match(/(\\d+)\\s*$/);
- const aNum=aNumMatch?Number(aNumMatch[1]):NaN;
- const bNum=bNumMatch?Number(bNumMatch[1]):NaN;
- let courseCmp=0;
- if(Number.isFinite(aNum)&&Number.isFinite(bNum)){
-  if(aMain===0){
-   // Khóa kép theo cặp lẻ/chẵn: K69-K70, K71-K72, K73-K74...
-   // Trong cùng một cặp, khóa nhỏ thi trước nên đứng trước.
-   const aPairStart=aNum%2===0?aNum-1:aNum;
-   const bPairStart=bNum%2===0?bNum-1:bNum;
-   courseCmp=aPairStart===bPairStart?(aNum-bNum):(bPairStart-aPairStart);
-  }else{
-   courseCmp=aNum-bNum;
-  }
+ const naturalCourseCmp=()=>aCourse.localeCompare(bCourse,'vi',{numeric:true,sensitivity:'base'});
+ if(aMain===0){
+  // Khóa chính: khóa có ngày tốt nghiệp sớm hơn đứng trước.
+  const aCourseRecord=(DB.courses||[]).find(c=>String(c.course||'').trim().toUpperCase()===aCourse.trim().toUpperCase());
+  const bCourseRecord=(DB.courses||[]).find(c=>String(c.course||'').trim().toUpperCase()===bCourse.trim().toUpperCase());
+  const aGrad=String(aCourseRecord?.graduationDate||'').slice(0,10);
+  const bGrad=String(bCourseRecord?.graduationDate||'').slice(0,10);
+  if(aGrad&&bGrad&&aGrad!==bGrad)return aGrad.localeCompare(bGrad);
+  if(aGrad&&!bGrad)return -1;
+  if(!aGrad&&bGrad)return 1;
+  const courseCmp=naturalCourseCmp();
+  if(courseCmp)return courseCmp;
  }else{
-  courseCmp=aCourse.localeCompare(bCourse,'vi',{numeric:true,sensitivity:'base'});
-  if(aMain===0)courseCmp=-courseCmp;
+  // Tái khám / bảo lưu / chuyển khóa: giữ nguyên quy tắc khóa nhỏ đứng trước,
+  // đồng thời các khóa đã qua ngày sát hạch xếp sau như trước.
+  const aPast=courseExamDatePassedForStudent(a)?1:0;
+  const bPast=courseExamDatePassedForStudent(b)?1:0;
+  if(aPast!==bPast)return aPast-bPast;
+  const courseCmp=naturalCourseCmp();
+  if(courseCmp)return courseCmp;
  }
- if(courseCmp)return courseCmp;
  const statusCmp=(STATUS_ORDER[a.status]??99)-(STATUS_ORDER[b.status]??99);
  return statusCmp||String(a.name||'').localeCompare(String(b.name||''),'vi',{sensitivity:'base'});
 }
