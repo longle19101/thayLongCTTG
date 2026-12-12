@@ -368,10 +368,30 @@ function adminRetakeExamSuffix(studentId, publicName, publicCourse){
  }
  return String(latest.result)==='Đậu'?' - Đậu SH':'';
 }
+function adminBookingStudentRecord(booking){
+ if(!booking)return null;
+ if(booking.studentId){
+  const linked=(DB.students||[]).find(s=>String(s.id)===String(booking.studentId));
+  if(linked)return linked;
+ }
+ const nameKey=normalizeBookingMatchText(booking.studentName||booking.name||'');
+ if(!nameKey)return null;
+ const courseKey=normalizeBookingMatchText(booking.course||'');
+ const matches=(DB.students||[]).filter(s=>
+  normalizeBookingMatchText(s.name||'')===nameKey &&
+  (!courseKey ||
+   normalizeBookingMatchText(courseKeyForStudent(s))===courseKey ||
+   normalizeBookingMatchText(s.course||'')===courseKey)
+ );
+ return matches.length===1?matches[0]:null;
+}
 function adminBookingDisplayName(booking){
  const name=bookingStudentName(booking);
  const suffix=adminRetakeExamSuffix(booking&&booking.studentId,booking&&booking.source==='public'?booking.studentName:name,booking&&booking.course);
- return name+suffix;
+ const student=adminBookingStudentRecord(booking);
+ const place=normalizeBookingMatchText(student&&student.address||'');
+ const locationSuffix=place==='SADEC'?' · SD':'';
+ return name+suffix+locationSuffix;
 }
 
 function fmt(n){return Number(n||0).toLocaleString('vi-VN',{maximumFractionDigits:2})}
