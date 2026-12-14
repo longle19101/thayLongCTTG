@@ -325,7 +325,7 @@ window.DHM_API_URL = 'https://dhm-api.long-le19101.workers.dev/api';
 </script>
 
 <script>
-let DB={students:[],sessions:[],settings:{},courses:[],bookings:[],attendance:[],duplicateAcks:[],publicBookings:[],bookingHistory:[]};
+let DB={students:[],sessions:[],settings:{},courses:[],bookings:[],attendance:[],duplicateAcks:[],publicBookings:[],bookingHistory:[],courseExamLocks:[]};
 let ADMIN_TOKEN=null; let publicMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1); let publicSelectedDate=null; let pendingPublicBooking=null;
 let pendingDuplicateAck=null;
 let publicCalendarRefreshBusy=false,publicCalendarRefreshPending=false;
@@ -509,6 +509,12 @@ function isVirtualStudentRecord_(student){
 }
 function courseExamPassStats(courseName){
  const key=String(courseName||'').trim().toUpperCase();
+ // Nếu khóa đã được chốt ở máy chủ, luôn dùng snapshot cố định cho cả Tổng quan và Quản lý khóa học.
+ const locked=(DB.courseExamLocks||[]).find(x=>String(x.course||'').trim().toUpperCase()===key);
+ if(locked){
+  return {total:Number(locked.total||0),passed:Number(locked.passed||0),failed:Number(locked.failed||0),
+   pending:0,passPct:Number(locked.passPct||0),failPct:Number(locked.failPct||0),locked:true,lockedAt:locked.lockedAt||''};
+ }
  const students=(DB.students||[]).filter(s=>!isVirtualStudentRecord_(s)&&String(courseKeyForStudent(s)||'').trim().toUpperCase()===key);
  const total=students.length;
  let passed=0,failed=0;
@@ -526,13 +532,27 @@ function courseExamPassStats(courseName){
  });
  const pending=Math.max(0,total-passed-failed);
  const pct=n=>total?Math.round(n*1000/total)/10:0;
- return {total,passed,failed,pending,passPct:pct(passed),failPct:pct(failed)};
+ return {total,passed,failed,pending,passPct:pct(passed),failPct:pct(failed),locked:false};
 }
 function courseLatestExamForStudent_(student,courseKey){
- return (DB.examResults||[]).filter(x=>String(x.studentId)===String(student.id)).filter(x=>{
+ const rows=(DB.examResults||[]).filter(x=>String(x.studentId)===String(student.id)).filter(x=>{
   const examCourse=String(x.course||'').trim().toUpperCase();
   return !examCourse||examCourse===courseKey||examCourse===String(student.course||'').trim().toUpperCase();
- }).sort((a,b)=>String(b.examDate||'').localeCompare(String(a.examDate||''))||String(b.createdAt||'').localeCompare(String(a.createdAt||'')))[0]||null;
+ });
+ const isLocked=(DB.courseExamLocks||[]).some(x=>String(x.course||'').trim().toUpperCase()===String(courseKey||'').trim().toUpperCase());
+ // Khóa đã chốt: danh sách Đậu/Trượt của khóa cũng chỉ phản ánh lần thi đầu tiên.
+ // Các lần thi lại tiếp tục được lưu và hiển thị trong hồ sơ cá nhân.
+ rows.sort((a,b)=>{
+  if(isLocked){
+   const aa=Number(a.attempt||0),bb=Number(b.attempt||0);
+   if(aa&&bb&&aa!==bb)return aa-bb;
+   if(aa&&!bb)return -1;
+   if(bb&&!aa)return 1;
+   return String(a.examDate||'').localeCompare(String(b.examDate||''))||String(a.createdAt||'').localeCompare(String(b.createdAt||''));
+  }
+  return String(b.examDate||'').localeCompare(String(a.examDate||''))||String(b.createdAt||'').localeCompare(String(a.createdAt||''));
+ });
+ return rows[0]||null;
 }
 function openCourseExamResults(courseName,kind){
  const key=String(courseName||'').trim().toUpperCase();
@@ -577,7 +597,7 @@ function renderUpcomingExams(){
  events.sort((a,b)=>a.distance-b.distance||String(a.course).localeCompare(String(b.course),'vi',{numeric:true}));
  const shown=events.slice(0,10),el=document.getElementById('upcomingExams');
  const eventCell=(label,date,kind)=>{if(!date)return `<div class="course-exam-half ${kind}-half"><div class="course-exam-label">${label}</div><div class="course-exam-date">Chưa đặt lịch</div></div>`;const past=date<today;const days=daysUntil(date);return `<div class="course-exam-half ${kind}-half"><div class="course-exam-label">${label}</div><div class="course-exam-date">${past?'Đã thi ngày ':' '}${esc(fmtDateVN(date))}</div>${!past?`<small>${days===0?'Hôm nay':'Còn '+days+' ngày'}</small>`:''}</div>`};
- el.innerHTML=shown.length?shown.map(e=>`<div class="course-exam-card"><div class="course-exam-title"><b>${esc(e.course)}</b><span>${e.count} học viên</span></div><div class="course-exam-split">${eventCell('TỐT NGHIỆP',e.grad,'grad')}${eventCell('SÁT HẠCH',e.exam,'exam')}</div><div class="course-exam-passrate"><b>Tỉ lệ SH:</b> Đậu ${e.stats.passPct}% · Rớt ${e.stats.failPct}% · Chưa thi ${e.stats.pending} HV</div></div>`).join(''):'<div class="notice">Chưa có lịch thi được thiết lập. Hãy cập nhật trong mục Quản lý Khóa học.</div>';
+ el.innerHTML=shown.length?shown.map(e=>`<div class="course-exam-card"><div class="course-exam-title"><b>${esc(e.course)}</b><span>${e.count} học viên</span></div><div class="course-exam-split">${eventCell('TỐT NGHIỆP',e.grad,'grad')}${eventCell('SÁT HẠCH',e.exam,'exam')}</div><div class="course-exam-passrate"><b>Tỉ lệ SH${e.stats.locked?' · ĐÃ CHỐT':''}:</b> Đậu ${e.stats.passPct}% · Rớt ${e.stats.failPct}% · ${e.stats.locked?'Đã chốt '+e.stats.total+'/'+e.stats.total+' HV':'Chưa thi '+e.stats.pending+' HV'}</div></div>`).join(''):'<div class="notice">Chưa có lịch thi được thiết lập. Hãy cập nhật trong mục Quản lý Khóa học.</div>';
 }
 
 function latestStudentExam_(studentId){
@@ -1454,7 +1474,7 @@ function openArchiveStudent(id){const s=DB.students.find(x=>String(x.id)===Strin
  document.getElementById('archiveCourseHistoryRows').innerHTML=history.map(x=>`<tr><td>${esc(fmtDateVN(x.date))}</td><td>${esc(x.eventType||'')}</td><td>${esc(x.fromCourse||'—')}</td><td>${esc(x.toCourse||'—')}</td><td>${esc(x.status||'')}</td><td>${esc(x.note||'')}</td></tr>`).join('')||emptyRow(6,'Chưa có lịch sử khóa/trạng thái');
  openModal('archiveStudentDetailModal')}
 
-function renderCourses(){const el=document.getElementById('courseRows');if(!el)return;el.innerHTML=(DB.courses||[]).slice().sort((a,b)=>String(a.course).localeCompare(String(b.course),'vi',{numeric:true})).map(c=>{const st=courseExamPassStats(c.course);const courseArg=JSON.stringify(String(c.course||'')).replace(/"/g,'&quot;');return `<div class="course-row"><div><b>${esc(c.course)}</b><div class="sub">Tốt nghiệp: ${esc(c.graduationDate?fmtDateVN(c.graduationDate):'Chưa đặt')} · Sát hạch: ${esc(c.examDate?fmtDateVN(c.examDate):'Chưa đặt')}</div><div class="course-exam-passrate"><b>Tỉ lệ SH:</b> <button type="button" class="course-exam-stat-link" onclick="openCourseExamResults(${courseArg}, 'passed')">Đậu ${st.passPct}% (${st.passed})</button> · <button type="button" class="course-exam-stat-link" onclick="openCourseExamResults(${courseArg}, 'failed')">Trượt ${st.failPct}% (${st.failed})</button> · Chưa có kết quả: ${st.pending}/${st.total} HV</div></div><div class="actions"><button class="btn secondary" onclick="editCourse('${c.id}')">Sửa</button><button class="btn danger" onclick="removeCourse('${c.id}')">Xóa</button></div></div>`}).join('')||'<div class="empty">Chưa có khóa học</div>'}
+function renderCourses(){const el=document.getElementById('courseRows');if(!el)return;el.innerHTML=(DB.courses||[]).slice().sort((a,b)=>String(a.course).localeCompare(String(b.course),'vi',{numeric:true})).map(c=>{const st=courseExamPassStats(c.course);const courseArg=JSON.stringify(String(c.course||'')).replace(/"/g,'&quot;');return `<div class="course-row"><div><b>${esc(c.course)}</b><div class="sub">Tốt nghiệp: ${esc(c.graduationDate?fmtDateVN(c.graduationDate):'Chưa đặt')} · Sát hạch: ${esc(c.examDate?fmtDateVN(c.examDate):'Chưa đặt')}</div><div class="course-exam-passrate"><b>Tỉ lệ SH${st.locked?' · ĐÃ CHỐT':''}:</b> <button type="button" class="course-exam-stat-link" onclick="openCourseExamResults(${courseArg}, 'passed')">Đậu ${st.passPct}% (${st.passed})</button> · <button type="button" class="course-exam-stat-link" onclick="openCourseExamResults(${courseArg}, 'failed')">Trượt ${st.failPct}% (${st.failed})</button> · ${st.locked?'Đã chốt '+st.total+'/'+st.total+' HV':'Chưa có kết quả: '+st.pending+'/'+st.total+' HV'}</div></div><div class="actions"><button class="btn secondary" onclick="editCourse('${c.id}')">Sửa</button><button class="btn danger" onclick="removeCourse('${c.id}')">Xóa</button></div></div>`}).join('')||'<div class="empty">Chưa có khóa học</div>'}
 function resetCourseForm(){['courseId','courseName','courseGraduation','courseExam','courseNote'].forEach(id=>document.getElementById(id).value='')}
 function editCourse(id){const c=(DB.courses||[]).find(x=>String(x.id)===String(id));if(!c)return;document.getElementById('courseId').value=c.id;document.getElementById('courseName').value=c.course||'';document.getElementById('courseGraduation').value=c.graduationDate||'';document.getElementById('courseExam').value=c.examDate||'';document.getElementById('courseNote').value=c.note||'';window.scrollTo(0,0)}
 function saveCourseUI(){const d={id:val('courseId'),course:val('courseName'),graduationDate:val('courseGraduation'),examDate:val('courseExam'),note:val('courseNote')};adminRunner.withSuccessHandler(data=>{DB=data;resetCourseForm();renderAll();toast('Đã lưu khóa học')}).withFailureHandler(e=>toast(e.message||String(e))).saveCourse(d)}
@@ -1611,7 +1631,7 @@ function changeAdminPasswordFromSettings(){
   .withFailureHandler(e=>toast(e.message||String(e))).changeAdminPassword(oldp,newp);
 }
 
-function adminLogout(){if(ADMIN_TOKEN)google.script.run.logoutAdmin(ADMIN_TOKEN);clearSavedAdminSession();ADMIN_TOKEN=null;trackSiteVisit();DB={students:[],sessions:[],settings:{},courses:[],bookings:[],attendance:[],duplicateAcks:[],publicBookings:[],bookingHistory:[]};const app=document.querySelector('.app');app.classList.remove('admin-visible');app.style.display='none';document.getElementById('publicPortal').style.display='block';refreshPublicCalendar()}
+function adminLogout(){if(ADMIN_TOKEN)google.script.run.logoutAdmin(ADMIN_TOKEN);clearSavedAdminSession();ADMIN_TOKEN=null;trackSiteVisit();DB={students:[],sessions:[],settings:{},courses:[],bookings:[],attendance:[],duplicateAcks:[],publicBookings:[],bookingHistory:[],courseExamLocks:[]};const app=document.querySelector('.app');app.classList.remove('admin-visible');app.style.display='none';document.getElementById('publicPortal').style.display='block';refreshPublicCalendar()}
 function initPublicPortal(){refreshPublicCalendar();refreshPublicSiteStats();if(!window.publicCalendarPollTimer)window.publicCalendarPollTimer=setInterval(()=>{const portal=document.getElementById('publicPortal');if(!document.hidden&&portal&&portal.style.display!=='none')refreshPublicCalendar(true)},20000)}
 function publicChangeMonth(n){publicMonth.setMonth(publicMonth.getMonth()+n);publicSelectedDate=null;refreshPublicCalendar()}
 function publicGoToday(){publicMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1);refreshPublicCalendar()}
