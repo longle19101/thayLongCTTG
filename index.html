@@ -149,6 +149,17 @@
 .input-locked::placeholder{color:#9299a8}
 
 .course-exam-stat-link{border:0;background:transparent;padding:2px 4px;margin:0;color:#4d5ce0;font:inherit;font-weight:750;text-decoration:underline;text-underline-offset:2px;cursor:pointer;border-radius:5px}.course-exam-stat-link:hover{background:#eef0ff}.course-result-group{border:1px solid var(--line);border-radius:11px;padding:11px;margin:10px 0;background:#fbfcff}.course-result-group h3{font-size:14px;margin:0 0 8px}.course-result-table{width:100%;min-width:520px}.course-result-empty{padding:12px;color:var(--muted);text-align:center}
+
+/* DHM v31: compact, searchable booking lists */
+.booking-list-scroll{max-height:610px;overflow:auto;border:1px solid var(--line);border-radius:10px}
+.booking-list-scroll table{margin:0}
+.booking-list-scroll thead th{position:sticky;top:0;z-index:2;background:#f8faff}
+.booking-filter-bar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:10px 0}
+.booking-filter-bar input{width:100%;min-width:0}
+.booking-history-action{font-weight:750}
+.booking-history-beforeafter{white-space:normal;min-width:190px;max-width:330px}
+@media(max-width:650px){.booking-filter-bar{grid-template-columns:1fr}.booking-list-scroll{max-height:560px}}
+
 </style>
 </head>
 <body>
@@ -239,7 +250,24 @@ Trần Văn Bình	2001	0912345678	K01	Cai Lậy	B.01"></textarea></div>
  <div class="table-wrap"><table><thead><tr><th>Phân loại</th><th>Học viên</th><th>Ngày</th><th>Bản ghi 1</th><th>Bản ghi 2</th><th>Loại giờ</th><th>Trạng thái / thao tác</th></tr></thead><tbody id="duplicateAuditRows"><tr><td colspan="7" class="sub">Đang chờ quét dữ liệu</td></tr></tbody></table></div>
  <div class="sub" style="margin-top:8px">Cảnh báo không tự xóa dữ liệu. Hãy mở từng bản ghi để đối chiếu trước khi chỉnh sửa hoặc xóa.</div>
 </div><div id="historySummary" class="sub" style="margin-bottom:12px"></div><div class="bulkbar"><label><input class="session-check" type="checkbox" id="selectAllHistory" onchange="toggleSelectAllHistory(this.checked)"> Chọn tất cả dòng đang hiển thị</label><span id="selectedHistoryCount" class="sub">Đã chọn 0 dòng</span><button class="btn danger" id="bulkDeleteHistoryButton" onclick="deleteSelectedHistory()" disabled>Xóa các dòng đã chọn</button></div><div class="table-wrap"><table><thead><tr><th>Chọn</th><th>Ngày</th><th>Học viên</th><th>Khóa</th><th>Loại giờ</th><th>Thời gian</th><th>Số giờ</th><th>Giáo viên</th><th>Xe</th><th>Ghi chú</th><th>Thao tác</th></tr></thead><tbody id="historyRows"></tbody></table></div></div></section>
-    <section id="bookings" class="page hidden"><div class="panel"><div class="toolbar" style="justify-content:space-between"><div class="actions"><button class="btn secondary" onclick="changeBookingMonth(-1)">‹ Tháng trước</button><button class="btn secondary" onclick="goBookingToday()">Hôm nay</button><button class="btn secondary" onclick="changeBookingMonth(1)">Tháng sau ›</button></div><button class="btn" onclick="openDayActions(dateKeyLocal(new Date()))">＋ Thêm lịch / ngày</button></div><h2 id="bookingMonthTitle">Lịch đặt xe</h2><div class="notice">Ngày màu đỏ: thi sát hạch (SH). Ngày màu cam: tốt nghiệp (TN). <span style="color:#087f5b;font-weight:700">■ Xanh: học viên tự đặt qua link</span> · <span style="color:#7048e8;font-weight:700">■ Tím: ADMIN sắp xếp</span>.</div><div id="attendanceReminder"></div><div id="bookingCalendar" class="booking-calendar"></div><div class="panel" style="margin-top:18px"><h2>Lượt đặt xe từ học viên qua link công khai</h2><div class="table-wrap"><table><thead><tr><th>Ngày</th><th>Khung giờ</th><th>Họ tên học viên</th><th>Khóa</th><th>Thời điểm đặt</th></tr></thead><tbody id="publicBookingAdminRows"></tbody></table></div></div></div></section>
+    <section id="bookings" class="page hidden"><div class="panel"><div class="toolbar" style="justify-content:space-between"><div class="actions"><button class="btn secondary" onclick="changeBookingMonth(-1)">‹ Tháng trước</button><button class="btn secondary" onclick="goBookingToday()">Hôm nay</button><button class="btn secondary" onclick="changeBookingMonth(1)">Tháng sau ›</button></div><button class="btn" onclick="openDayActions(dateKeyLocal(new Date()))">＋ Thêm lịch / ngày</button></div><h2 id="bookingMonthTitle">Lịch đặt xe</h2><div class="notice">Ngày màu đỏ: thi sát hạch (SH). Ngày màu cam: tốt nghiệp (TN). <span style="color:#087f5b;font-weight:700">■ Xanh: học viên tự đặt qua link</span> · <span style="color:#7048e8;font-weight:700">■ Tím: ADMIN sắp xếp</span>.</div><div id="attendanceReminder"></div><div id="bookingCalendar" class="booking-calendar"></div><div class="panel" style="margin-top:18px">
+<h2>Lượt đặt xe từ học viên qua link công khai</h2>
+<div class="booking-filter-bar">
+ <input id="publicBookingNameFilter" placeholder="Tìm tên học viên (có thể gõ không dấu)" oninput="renderPublicBookingAdminRows()">
+ <input id="publicBookingCourseFilter" placeholder="Tìm khóa học" oninput="renderPublicBookingAdminRows()">
+</div>
+<div class="sub" id="publicBookingAdminCount" style="margin-bottom:7px"></div>
+<div class="booking-list-scroll"><table><thead><tr><th>Ngày</th><th>Khung giờ</th><th>Họ tên học viên</th><th>Khóa</th><th>Thời điểm đặt</th></tr></thead><tbody id="publicBookingAdminRows"></tbody></table></div>
+</div>
+<div class="panel" style="margin-top:18px">
+<h2>Lịch sử thay đổi lịch đặt xe</h2>
+<div class="booking-filter-bar">
+ <input id="bookingHistoryNameFilter" placeholder="Tìm tên học viên (có thể gõ không dấu)" oninput="renderBookingChangeHistory()">
+ <input id="bookingHistoryCourseFilter" placeholder="Tìm khóa học" oninput="renderBookingChangeHistory()">
+</div>
+<div class="sub" id="bookingHistoryCount" style="margin-bottom:7px"></div>
+<div class="booking-list-scroll"><table><thead><tr><th>Thời điểm</th><th>Thao tác</th><th>Nguồn</th><th>Học viên</th><th>Khóa</th><th>Ngày / giờ đặt</th><th>Nội dung thay đổi</th><th>Người thực hiện</th></tr></thead><tbody id="bookingChangeHistoryRows"></tbody></table></div>
+</div></div></section>
     <section id="courses" class="page hidden"><div class="panel"><h2>Thêm / cập nhật khóa học</h2><input type="hidden" id="courseId"><div class="grid2"><div class="field"><label>Mã khóa *</label><input id="courseName" placeholder="VD: C1-K73"><small class="sub">Nhập theo dạng Hạng-Khóa. Ví dụ C1-K73 sẽ ghép học viên hạng C1, khóa K73.</small></div><div class="field"><label>Ngày thi tốt nghiệp</label><input id="courseGraduation" type="date"></div><div class="field"><label>Ngày thi sát hạch</label><input id="courseExam" type="date"></div><div class="field"><label>Ghi chú</label><input id="courseNote"></div></div><div class="toolbar"><button class="btn" onclick="saveCourseUI()">Lưu khóa học</button><button class="btn secondary" onclick="resetCourseForm()">Làm mới</button></div></div><div class="panel"><h2>Danh sách khóa học và lịch thi</h2><div id="courseRows"></div></div></section>
     <section id="settings" class="page hidden"><div class="panel"><h2>Cài đặt chung</h2><div class="field"><label>Danh sách hạng bằng (phân cách bằng dấu phẩy)</label><input id="classes" placeholder="B, B.01, C1"></div><div class="field"><label>Số học viên tối đa trong một khung giờ đặt xe</label><select id="publicBookingCapacity"><option value="1">1 học viên / khung giờ</option><option value="2">2 học viên / khung giờ</option></select><small class="sub">Áp dụng cho lượt đặt mới trên trang học viên. Lượt đặt đã có không bị xóa khi thay đổi cài đặt.</small></div></div><div class="panel"><h2>Bảng giá thuê xe theo thời gian</h2><p class="sub">Mỗi mức giá có ngày bắt đầu áp dụng. Phiên học trước ngày đó tiếp tục dùng mức giá cũ; từ ngày đó trở đi dùng mức giá mới. Mức giá đầu tiên nên có ngày bắt đầu sớm nhất.</p><div id="rentalRateRows"></div><div class="toolbar"><button class="btn secondary" type="button" onclick="addRentalRateRow()">＋ Thêm mốc giá</button><button class="btn" onclick="saveSettings()">Lưu cài đặt</button></div></div><div class="panel"><h2>Bảo mật tài khoản ADMIN</h2><p class="sub">Đổi mật khẩu định kỳ và giữ email khôi phục luôn có thể truy cập.</p>
   <div class="grid2">
@@ -297,7 +325,7 @@ window.DHM_API_URL = 'https://dhm-api.long-le19101.workers.dev/api';
 </script>
 
 <script>
-let DB={students:[],sessions:[],settings:{},courses:[],bookings:[],attendance:[],duplicateAcks:[],publicBookings:[]};
+let DB={students:[],sessions:[],settings:{},courses:[],bookings:[],attendance:[],duplicateAcks:[],publicBookings:[],bookingHistory:[]};
 let ADMIN_TOKEN=null; let publicMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1); let publicSelectedDate=null; let pendingPublicBooking=null;
 let pendingDuplicateAck=null;
 let publicCalendarRefreshBusy=false,publicCalendarRefreshPending=false;
@@ -326,6 +354,7 @@ function refreshAdminBookingData(){
   adminBookingRefreshBusy=false;
   if(!data||!data.students)return;
   DB.publicBookings=data.publicBookings||[];
+  DB.bookingHistory=data.bookingHistory||[];
   DB.publicBookingAttendance=data.publicBookingAttendance||[];
   DB.bookings=data.bookings||DB.bookings||[];
   DB.attendance=data.attendance||DB.attendance||[];
@@ -983,8 +1012,60 @@ function renderBookings(){
   const total=groups.reduce((n,g)=>n+g.students.length,0),more=groups.length>3?`<div class="booking-more">+${groups.length-3} khung giờ khác</div>`:'';
   cells+=`<div class="booking-day ${inMonth?'':'muted'} ${key<today?'past':''} ${exam?'exam':''} ${grad?'graduation':''} ${key===today?'today':''} ${key===selectedBookingCalendarDate?'selected':''}" onclick="openBookingDayDetail('${key}')"><div class="booking-day-num"><span>${d.getDate()}</span><button type="button" class="close" style="padding:1px 5px" onclick="event.stopPropagation();openDayActions('${key}')">+</button></div>${tags}${extra}${summary}${more}${total?`<div class="booking-day-total">${uniqueBookingStudentCount(groups.flatMap(g=>g.students))} HV - ${total} lượt đặt</div>`:''}</div>`
  }
- document.getElementById('bookingCalendar').innerHTML=heads+cells;const pb=(DB.publicBookings||[]).slice().sort((a,b)=>{const ta=Date.parse(a.createdAt||'');const tb=Date.parse(b.createdAt||'');const va=Number.isFinite(ta),vb=Number.isFinite(tb);if(va&&vb&&tb!==ta)return tb-ta;if(va!==vb)return vb?1:-1;return String(b.date||'').localeCompare(String(a.date||''))||String(b.startTime||'').localeCompare(String(a.startTime||''));});const pbody=document.getElementById('publicBookingAdminRows');if(pbody)pbody.innerHTML=pb.map(b=>`<tr class="public-booking-row" title="Nhấn để xem ngày này trên lịch" style="cursor:pointer" onclick="goToPublicBookingDate('${esc(String(b.date||'').slice(0,10))}')"><td>${esc(fmtDateVN(b.date))}</td><td>${esc(fmtTimeVN(b.startTime))} – ${esc(fmtTimeVN(b.endTime))}</td><td><b>${esc(adminBookingDisplayName({source:'public',studentName:b.studentName,course:b.course}))}</b></td><td>${esc(b.course||'—')}</td><td>${esc(fmtCreatedAtVN(b.createdAt))}</td></tr>`).join('')||'<tr><td colspan=5 class=empty>Chưa có lượt đặt công khai</td></tr>';renderAttendanceReminder()
+ document.getElementById('bookingCalendar').innerHTML=heads+cells;const pb=(DB.publicBookings||[]).slice().sort((a,b)=>{const ta=Date.parse(a.createdAt||'');const tb=Date.parse(b.createdAt||'');const va=Number.isFinite(ta),vb=Number.isFinite(tb);if(va&&vb&&tb!==ta)return tb-ta;if(va!==vb)return vb?1:-1;return String(b.date||'').localeCompare(String(a.date||''))||String(b.startTime||'').localeCompare(String(a.startTime||''));});renderPublicBookingAdminRows();renderBookingChangeHistory();renderAttendanceReminder()
 }
+function bookingSearchMatch(value, query){
+ return !String(query||'').trim() || normalizeBookingMatchText(value).includes(normalizeBookingMatchText(query));
+}
+function renderPublicBookingAdminRows(){
+ const nameQ=document.getElementById('publicBookingNameFilter')?.value||'';
+ const courseQ=document.getElementById('publicBookingCourseFilter')?.value||'';
+ const rows=(DB.publicBookings||[]).slice().sort((a,b)=>{
+  const ta=Date.parse(a.createdAt||''),tb=Date.parse(b.createdAt||'');
+  const va=Number.isFinite(ta),vb=Number.isFinite(tb);
+  if(va&&vb&&tb!==ta)return tb-ta;if(va!==vb)return vb?1:-1;
+  return String(b.date||'').localeCompare(String(a.date||''))||String(b.startTime||'').localeCompare(String(a.startTime||''));
+ }).filter(b=>bookingSearchMatch(b.studentName,nameQ)&&bookingSearchMatch(b.course,courseQ));
+ const body=document.getElementById('publicBookingAdminRows');if(!body)return;
+ body.innerHTML=rows.map(b=>`<tr class="public-booking-row" title="Nhấn để xem ngày này trên lịch" style="cursor:pointer" onclick="goToPublicBookingDate('${esc(String(b.date||'').slice(0,10))}')"><td>${esc(fmtDateVN(b.date))}</td><td>${esc(fmtTimeVN(b.startTime))} – ${esc(fmtTimeVN(b.endTime))}</td><td><b>${esc(adminBookingDisplayName({source:'public',studentName:b.studentName,course:b.course}))}</b></td><td>${esc(b.course||'—')}</td><td>${esc(fmtCreatedAtVN(b.createdAt))}</td></tr>`).join('')||'<tr><td colspan=5 class=empty>Không tìm thấy lượt đặt phù hợp</td></tr>';
+ const count=document.getElementById('publicBookingAdminCount');if(count)count.textContent=`Hiển thị ${rows.length.toLocaleString('vi-VN')} / ${(DB.publicBookings||[]).length.toLocaleString('vi-VN')} lượt đặt · Cuộn để xem đầy đủ`;
+}
+function bookingHistorySnapshot(raw){
+ if(!raw)return null;try{return typeof raw==='string'?JSON.parse(raw):raw}catch(e){return null}
+}
+function bookingHistoryDateText(x){
+ if(!x)return '—';const d=x.date?fmtDateVN(x.date):'';
+ const t=[x.startTime,x.endTime].filter(Boolean).map(v=>String(v).slice(0,5)).join('–');
+ return [d,t].filter(Boolean).join(' · ')||'—';
+}
+function renderBookingChangeHistory(){
+ const nameQ=document.getElementById('bookingHistoryNameFilter')?.value||'';
+ const courseQ=document.getElementById('bookingHistoryCourseFilter')?.value||'';
+ const rows=(DB.bookingHistory||[]).slice().sort((a,b)=>String(b.changedAt||'').localeCompare(String(a.changedAt||''))).filter(h=>{
+  const before=bookingHistorySnapshot(h.beforeJson),after=bookingHistorySnapshot(h.afterJson),x=after||before||{};
+  const name=x.studentName||before?.studentName||'',course=x.course||before?.course||'';
+  return bookingSearchMatch(name,nameQ)&&bookingSearchMatch(course,courseQ);
+ });
+ const body=document.getElementById('bookingChangeHistoryRows');if(!body)return;
+ body.innerHTML=rows.map(h=>{
+  const before=bookingHistorySnapshot(h.beforeJson),after=bookingHistorySnapshot(h.afterJson),x=after||before||{};
+  const changed=[];
+  if(before&&after){
+   ['studentName','course','date','startTime','endTime','vehicle','note'].forEach(k=>{
+    if(String(before[k]||'')!==String(after[k]||'')){
+     const labels={studentName:'Tên HV',course:'Khóa',date:'Ngày',startTime:'Bắt đầu',endTime:'Kết thúc',vehicle:'Xe',note:'Ghi chú'};
+     changed.push(`${labels[k]}: ${String(before[k]||'—')} → ${String(after[k]||'—')}`);
+    }
+   });
+  }else if(after){changed.push('Tạo lượt đặt mới');}
+  else if(before){changed.push('Đã xóa lượt đặt: '+bookingHistoryDateText(before));}
+  const detail=changed.length?changed.join(' | '):'Có thay đổi dữ liệu';
+  let when=h.changedAt||'';try{when=when?new Date(when).toLocaleString('vi-VN'):'—'}catch(e){}
+  return `<tr><td>${esc(when)}</td><td class="booking-history-action">${esc(h.action||'—')}</td><td>${esc(h.source||'—')}</td><td><b>${esc(x.studentName||'—')}</b></td><td>${esc(x.course||'—')}</td><td>${esc(bookingHistoryDateText(x))}</td><td class="booking-history-beforeafter">${esc(detail)}</td><td>${esc(h.changedBy||'—')}</td></tr>`;
+ }).join('')||'<tr><td colspan=8 class=empty>Chưa có lịch sử phù hợp</td></tr>';
+ const count=document.getElementById('bookingHistoryCount');if(count)count.textContent=`Hiển thị ${rows.length.toLocaleString('vi-VN')} / ${(DB.bookingHistory||[]).length.toLocaleString('vi-VN')} thay đổi · Cuộn để xem đầy đủ`;
+}
+
 function openBookingDayDetail(key){
  const d=new Date(key+'T12:00:00');document.getElementById('bookingDayDetailDate').value=key;
  document.getElementById('bookingDayDetailTitle').textContent='Lịch ngày '+fmtDateVN(key);
@@ -1530,7 +1611,7 @@ function changeAdminPasswordFromSettings(){
   .withFailureHandler(e=>toast(e.message||String(e))).changeAdminPassword(oldp,newp);
 }
 
-function adminLogout(){if(ADMIN_TOKEN)google.script.run.logoutAdmin(ADMIN_TOKEN);clearSavedAdminSession();ADMIN_TOKEN=null;trackSiteVisit();DB={students:[],sessions:[],settings:{},courses:[],bookings:[],attendance:[],duplicateAcks:[],publicBookings:[]};const app=document.querySelector('.app');app.classList.remove('admin-visible');app.style.display='none';document.getElementById('publicPortal').style.display='block';refreshPublicCalendar()}
+function adminLogout(){if(ADMIN_TOKEN)google.script.run.logoutAdmin(ADMIN_TOKEN);clearSavedAdminSession();ADMIN_TOKEN=null;trackSiteVisit();DB={students:[],sessions:[],settings:{},courses:[],bookings:[],attendance:[],duplicateAcks:[],publicBookings:[],bookingHistory:[]};const app=document.querySelector('.app');app.classList.remove('admin-visible');app.style.display='none';document.getElementById('publicPortal').style.display='block';refreshPublicCalendar()}
 function initPublicPortal(){refreshPublicCalendar();refreshPublicSiteStats();if(!window.publicCalendarPollTimer)window.publicCalendarPollTimer=setInterval(()=>{const portal=document.getElementById('publicPortal');if(!document.hidden&&portal&&portal.style.display!=='none')refreshPublicCalendar(true)},20000)}
 function publicChangeMonth(n){publicMonth.setMonth(publicMonth.getMonth()+n);publicSelectedDate=null;refreshPublicCalendar()}
 function publicGoToday(){publicMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1);refreshPublicCalendar()}
