@@ -1192,7 +1192,7 @@ function openBookingDayDetail(key){
   return `<div class="booking-detail-group ${hasPub?'public-booking-group':''} ${hasAdmin?'admin-booking-group':''}"><div class="booking-detail-time">${esc(fmtTimeVN(g.first.startTime))} – ${esc(fmtTimeVN(g.first.endTime))}${vehicle?' · Xe '+esc(vehicle):''} · ${origin}</div><div class="booking-detail-names">${cards}</div>${bulk}</div>`;
  }).join('');
  const noteHtml=notes.map(n=>`<div class="booking-detail-group ${n.type==='exam'?'examtag':n.type==='dayOff'?'dayofftag':'gradtag'}"><b>${esc(n.title|| (n.type==='exam'?'THI SÁT HẠCH':n.type==='dayOff'?'NGÀY NGHỈ':'THI TN'))}</b><div>${esc(n.content||'')}</div><button type="button" class="btn secondary" onclick="editCalendarNote('${n.id}')">Chỉnh sửa</button></div>`).join('');
- document.getElementById('bookingDayDetailContent').innerHTML=(noteHtml+events)||'<div class="empty">Ngày này chưa có lịch đặt xe.</div>';
+ document.getElementById('bookingDayDetailContent').innerHTML=(noteHtml+events||'<div class="empty">Ngày này chưa có lịch đặt xe.</div>')+(isDayOff?'':`<button type="button" class="btn" style="width:100%;margin-top:12px" onclick="openAdminQuickBooking(document.getElementById('bookingDayDetailDate').value)">＋ Đặt xe ngày này</button>`);
  openModal('bookingDayDetailModal')
 }
 function editPublicBooking(id){
