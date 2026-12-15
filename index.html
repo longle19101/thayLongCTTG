@@ -746,7 +746,7 @@ function renderHistory(){
  }));
  const courseStats=new Map();
  commissionCourses.forEach(key=>{
-   const studentsInCourse=DB.students.filter(st=>String(courseKeyForStudent(st)||'').trim()===key&&String(st.status||'')!=='Đã hoàn thành');
+   const studentsInCourse=DB.students.filter(st=>String(courseKeyForStudent(st)||'').trim()===key);
    courseStats.set(key,{students:studentsInCourse.length,hours:0});
  });
  commissionSessions.forEach(x=>{
