@@ -226,6 +226,14 @@
       </div>
       <div class="panel site-stats-compact"><div class="toolbar" style="justify-content:space-between"><div><h2 style="margin:0">Thống kê truy cập website</h2><div class="sub">Số liệu hôm nay · Phiên đang hoạt động trong 2 phút gần nhất</div></div><button class="btn secondary" onclick="refreshSiteStats()">↻ Cập nhật</button></div><div class="cards" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:8px 0 0"><div class="card"><div class="metric-label">Đang truy cập</div><div class="metric" id="siteActiveNow">—</div><div class="metric-note" id="siteActiveSplit">Công khai: — · ADMIN: —</div></div><div class="card"><div class="metric-label">Lượt truy cập hôm nay</div><div class="metric" id="siteVisitsToday">—</div><div class="metric-note" id="siteVisitorSplit">Công khai: — · ADMIN: —</div></div></div></div>
       <div class="panel"><h2>Lịch thi theo khóa học</h2><div id="upcomingExams" class="grid2"><div class="notice">Chưa có lịch thi được thiết lập.</div></div></div>
+      <div class="panel" id="teachingForecastPanel">
+        <div class="toolbar" style="justify-content:space-between;align-items:center">
+          <div><h2 style="margin:0">Dự báo tiến độ giảng dạy</h2><div class="sub">Ước tính theo 8 khung giờ đặt xe/ngày, sức chứa trong Cài đặt và lịch thi/ngày nghỉ.</div></div>
+          <button class="btn secondary" type="button" onclick="renderTeachingForecast()">↻ Tính lại</button>
+        </div>
+        <div class="notice" style="margin:10px 0">Mức tối thiểu: 30 phút Sa hình + 30 phút Đường trường/HV. Mức mục tiêu: 1 giờ Sa hình + 30 phút Đường trường/HV. Lượt đặt của khóa khác sẽ chiếm chỗ; lượt đặt của chính khóa đang xem được tính là chỗ đã phân bổ.</div>
+        <div id="teachingForecastContent"></div>
+      </div>
       <div class="panel dashboard-alert-panel" id="retakeFollowupPanel"><h2>⚠ HV tái khám sắp đến ngày Sát hạch</h2><div id="retakeFollowupContent"></div></div><div class="panel"><h2>Tiến độ học viên</h2><div class="toolbar" style="margin:10px 0 14px"><input class="search" id="progressNameSearch" placeholder="Tìm nhanh theo tên học viên (có thể gõ không dấu)..." oninput="renderDashboard()"><input class="search" id="progressCourseSearch" placeholder="Lọc nhanh theo khóa, VD: K73 hoặc C1-K73..." oninput="renderDashboard()"></div><div class="table-wrap"><table><thead><tr><th>Học viên</th><th>Khóa</th><th>Hạng</th><th>Trạng thái</th><th>Sa hình</th><th>Đường trường</th><th>Ngày tập gần nhất (đã đặt)</th></tr></thead><tbody id="progressRows"></tbody></table></div></div>
     </section>
     <section id="students" class="page hidden">
@@ -513,9 +521,74 @@ function renderDashboard(){
  const progressCourseQ=document.getElementById('progressCourseSearch')?.value||'';
  const progressFiltered=sorted.filter(s=>matchesVietnameseSearch([s.name,s.code],progressNameQ)&&matchesVietnameseSearch([s.course,courseKeyForStudent(s)],progressCourseQ));
  document.getElementById('progressRows').innerHTML=progressFiltered.map(s=>{let a=hours(s.id,'saHinh'),b=hours(s.id,'duongTruong'),last=latestPracticeDate(s.id),hasSa=DB.sessions.some(x=>String(x.studentId)===String(s.id)&&x.type==='saHinh'),hasRoad=DB.sessions.some(x=>String(x.studentId)===String(s.id)&&x.type==='duongTruong');return `<tr class="dashboard-student-row" onclick="openStudentSessions('${s.id}')"><td><b>${esc(s.name)}${normalizeBookingMatchText(s.address||'').includes('SADEC')?' · SD':''}</b><div class="sub">${esc(s.code||'')}</div></td><td>${esc(courseKeyForStudent(s))}</td><td>${esc(s.licenseClass||'')}</td><td><span class="pill gray">${esc(s.status||'Khóa chính')}</span></td><td>${hasSa?`<b>${fmtHoursVN(a)}</b>`:`<span class="missing-hours">Chưa có lịch</span>`}</td><td>${hasRoad?`<b>${fmtHoursVN(b)}</b>`:`<span class="missing-hours">Chưa có lịch</span>`}</td><td>${last?esc(fmtDateVN(last)):'—'}</td></tr>`}).join('')||emptyRow(7,'Chưa có học viên');
+
  renderUpcomingExams();
  renderRetakeFollowups();
+ renderTeachingForecast();
 }
+const FORECAST_SLOTS=[['07:30','08:30'],['08:30','09:30'],['09:30','10:30'],['10:30','11:30'],['13:00','14:00'],['14:00','15:00'],['15:00','16:00'],['16:00','17:00']];
+function forecastCourseKey(value){return normalizeCourseInputClient(String(value||''));}
+function forecastBookings(){return [...(DB.bookings||[]),...(DB.publicBookings||[])];}
+function renderTeachingForecast(){
+ const root=document.getElementById('teachingForecastContent');if(!root)return;
+ const today=dateKeyLocal(new Date()),now=new Date(),nowMinutes=now.getHours()*60+now.getMinutes();
+ const capacity=Math.max(1,Number(DB.settings?.publicBookingCapacity)||1);
+ const exams=bookingExamDates();
+ const dayOffs=new Set((DB.calendarNotes||[]).filter(n=>n.type==='dayOff').map(n=>String(n.date||'').slice(0,10)));
+ const graduations=bookingGraduationDates(),bookings=forecastBookings();
+ const activeStudents=(DB.students||[]).filter(s=>!isVirtualStudentRecord_(s)&&String(s.status||'')!=='Đã hoàn thành');
+ const courses=(DB.courses||[]).filter(c=>c.graduationDate).sort((a,b)=>String(a.graduationDate).localeCompare(String(b.graduationDate))||String(a.course).localeCompare(String(b.course),'vi',{numeric:true}));
+ if(!courses.length){root.innerHTML='<div class="empty">Chưa có khóa học được thiết lập ngày tốt nghiệp để dự báo.</div>';return;}
+ const rows=courses.map(course=>{
+  const key=forecastCourseKey(course.course),deadline=String(course.graduationDate||'').slice(0,10);
+  const students=activeStudents.filter(s=>forecastCourseKey(courseKeyForStudent(s))===key);
+  let minNeed=0,targetNeed=0,doneSa=0,doneRoad=0;
+  students.forEach(s=>{
+   const sa=(DB.sessions||[]).filter(x=>String(x.studentId)===String(s.id)&&x.type==='saHinh').reduce((n,x)=>n+Number(x.hours||0)*60,0);
+   const road=(DB.sessions||[]).filter(x=>String(x.studentId)===String(s.id)&&x.type==='duongTruong').reduce((n,x)=>n+Number(x.hours||0)*60,0);
+   doneSa+=sa;doneRoad+=road;
+   minNeed+=Math.max(0,30-sa)+Math.max(0,30-road);
+   targetNeed+=Math.max(0,60-sa)+Math.max(0,30-road);
+  });
+  let slotCount=0,otherBooked=0,sameCourseBooked=0,daysCount=0;
+  if(deadline>=today){
+   const d=new Date(today+'T12:00:00'),end=new Date(deadline+'T12:00:00');
+   for(;d<=end;d.setDate(d.getDate()+1)){
+    const date=dateKeyLocal(d);if(exams.has(date)||dayOffs.has(date))continue;
+    let daySlots=FORECAST_SLOTS;if(graduations.has(date))daySlots=daySlots.filter(([a])=>a>='15:00');
+    let hadSlot=false;
+    daySlots.forEach(([from])=>{
+     const mins=Number(from.slice(0,2))*60+Number(from.slice(3,5));if(date===today&&mins<=nowMinutes)return;
+     hadSlot=true;slotCount+=capacity;
+     const occupying=bookings.filter(b=>String(b.date||'').slice(0,10)===date&&String(b.startTime||'').slice(0,5)===from);
+     occupying.forEach(b=>{if(forecastCourseKey(b.course)===key)sameCourseBooked++;else otherBooked++;});
+    });
+    if(hadSlot)daysCount++;
+   }
+  }
+  const availableSeats=Math.max(0,slotCount-Math.min(slotCount,otherBooked));
+  const availableHours=availableSeats;
+  const minHours=minNeed/60,targetHours=targetNeed/60;
+  let status='Không kịp mức tối thiểu',cls='danger';
+  if(deadline<today){status='Đã qua ngày tốt nghiệp';cls='danger'}
+  else if(availableHours>=targetHours){status='Đủ cả mức mục tiêu';cls='success'}
+  else if(availableHours>=minHours){status='Đủ mức tối thiểu · cần theo sát';cls='warning'}
+  return {course:course.course,deadline,students:students.length,minNeed,targetNeed,slotCount,otherBooked,sameCourseBooked,availableHours,minHours,targetHours,daysCount,status,cls,doneSa,doneRoad};
+ });
+ const fmt=n=>fmtHoursVN(n/60);
+ root.innerHTML=rows.map(r=>`<div class="card" style="margin:10px 0;border-left:4px solid ${r.cls==='success'?'#15966b':r.cls==='warning'?'#d99018':'#d84c55'}">
+  <div class="toolbar" style="justify-content:space-between"><div><b>${esc(r.course)}</b><div class="sub">${r.students} HV · Tốt nghiệp: ${esc(fmtDateVN(r.deadline))} · Còn ${Math.max(0,daysUntil(r.deadline))} ngày lịch, có ${r.daysCount} ngày/ca có thể dạy</div></div><span class="pill ${r.cls==='success'?'green':r.cls==='warning'?'orange':'red'}">${esc(r.status)}</span></div>
+  <div class="grid2" style="margin-top:8px">
+   <div><div class="metric-label">Giờ còn thiếu · tối thiểu</div><b>${fmt(r.minNeed)}</b></div>
+   <div><div class="metric-label">Giờ còn thiếu · mục tiêu</div><b>${fmt(r.targetNeed)}</b></div>
+   <div><div class="metric-label">Sức chứa ước tính còn lại</div><b>${fmt(r.availableHours*60)}</b></div>
+   <div><div class="metric-label">Khung giờ được tính</div><b>${r.slotCount} chỗ học</b><div class="sub">Đã dành cho khóa khác: ${r.otherBooked} chỗ · Đặt cùng khóa: ${r.sameCourseBooked}</div></div>
+  </div>
+  <div class="sub" style="margin-top:8px">Đã học: Sa hình ${fmt(r.doneSa)} · Đường trường ${fmt(r.doneRoad)}. Nhu cầu được tính riêng từng HV, không lấy tổng giờ khóa chia đều.</div>
+ </div>`).join('');
+ root.insertAdjacentHTML('beforeend','<div class="sub" style="margin-top:10px">Lưu ý: đây là ước tính sức chứa theo lịch đặt xe, chưa phải cam kết số giờ thực dạy. Sức chứa trống có thể được nhiều khóa cùng nhìn thấy trong dự báo riêng; khi nhiều khóa chạy song song, cần ưu tiên khóa có ngày tốt nghiệp gần hơn.</div>');
+}
+
 function courseExamDatePassedForStudent(student){
  const key=String(courseKeyForStudent(student)||'').trim().toUpperCase();
  const course=(DB.courses||[]).find(c=>String(c.course||'').trim().toUpperCase()===key);
