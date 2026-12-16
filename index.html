@@ -1112,8 +1112,15 @@ function bookingCoursesForEventDate(date,type,notes){
 }
 function bookingEventLabelForDate(date,type,notes){
  const prefix=type==='exam'?'THI SH':'THI TN';
- const courses=bookingCoursesForEventDate(date,type,notes);
- return prefix+(courses.length?' · '+courses.join(' | '):'');
+ const courses=bookingCoursesForEventDate(date,type,notes),details=[];
+ (notes||[]).filter(n=>n.type===type).forEach(n=>[n.title,n.content].forEach(v=>{
+  const s=String(v||'').trim(),k=normalizeBookingMatchText(s);
+  if(!s||['THISH','THISATHACH','THISATHACHSH','THITN','TOTNGHIEPTN','TOTNGHIEP'].includes(k))return;
+  if(!details.some(x=>normalizeBookingMatchText(x)===k))details.push(s);
+ }));
+ const parts=[prefix];if(courses.length)parts.push(courses.join(' | '));
+ details.forEach(s=>{if(!parts.some(x=>normalizeBookingMatchText(x)===normalizeBookingMatchText(s)))parts.push(s)});
+ return parts.join(' · ');
 }
 
 function bookingStudentIdentity(booking){
@@ -1206,7 +1213,7 @@ function renderBookings(){
   const d=new Date(start);d.setDate(start.getDate()+i);const key=dateKeyLocal(d),inMonth=d.getMonth()===m,exam=exams.has(key),grad=grads.has(key),groups=bookingGroupsForDate(key),notes=(DB.calendarNotes||[]).filter(n=>dashboardBookingDateKey(n.date)===key),dayOff=notes.some(n=>n.type==='dayOff');
   const examLabel=bookingEventLabelForDate(key,'exam',notes),gradLabel=bookingEventLabelForDate(key,'graduation',notes);
   const tags=(dayOff?`<div class="booking-event dayofftag">NGÀY NGHỈ</div>`:'')+(exam?`<div class="booking-event examtag" onclick="event.stopPropagation();openCalendarNoteForDate('${key}','exam')">${esc(examLabel)}</div>`:'')+(grad?`<div class="booking-event gradtag" onclick="event.stopPropagation();openCalendarNoteForDate('${key}','graduation')">${esc(gradLabel)}</div>`:'');
-  const extra=notes.filter(n=>!['exam','graduation','dayOff'].includes(n.type)).map(n=>`<div class="booking-event gradtag">${esc(n.title||'Ghi chú')}</div>`).join('');
+  const extra=notes.filter(n=>!['exam','graduation','dayOff'].includes(n.type)).map(n=>`<div class="booking-event ${n.type==='courseBlock'?'dayofftag':'gradtag'}">${n.type==='courseBlock'?'🔒 ':''}${esc(n.title||'Ghi chú')}</div>`).join('');
   const summary=groups.slice(0,3).map(g=>{const hasPub=g.students.some(x=>x.source==='public'),hasAdmin=g.students.some(x=>x.source!=='public');const cls=hasPub&&hasAdmin?'public-booking-tag admin-booking-tag':hasPub?'public-booking-tag':'admin-booking-tag';const origin=hasPub&&hasAdmin?'LINK + ADMIN':hasPub?'LINK':'ADMIN';return `<div class="booking-event booking-slot-mini ${cls}"><b>${esc(fmtTimeVN(g.first.startTime))} · ${g.students.length} HV · ${origin}</b><span>${esc(g.students.slice(0,2).map(x=>x.source==='public'?(adminBookingDisplayName(x)+(x.course?' ('+x.course+')':'')):adminBookingDisplayName(x)).join(', '))}${g.students.length>2?' +'+(g.students.length-2):''}</span></div>`}).join('');
   const total=groups.reduce((n,g)=>n+g.students.length,0),more=groups.length>3?`<div class="booking-more">+${groups.length-3} khung giờ khác</div>`:'';
   cells+=`<div class="booking-day ${inMonth?'':'muted'} ${key<today?'past':''} ${exam?'exam':''} ${grad?'graduation':''} ${dayOff?'day-off':''} ${key===today?'today':''} ${key===selectedBookingCalendarDate?'selected':''}" onclick="openBookingDayDetail('${key}')"><div class="booking-day-num"><span>${d.getDate()}</span><button type="button" class="close" style="padding:1px 5px" onclick="event.stopPropagation();openDayActions('${key}')">+</button></div>${tags}${extra}${summary}${more}${total?`<div class="booking-day-total">${uniqueBookingStudentCount(groups.flatMap(g=>g.students))} HV - ${total} lượt đặt</div>`:''}</div>`
@@ -1288,7 +1295,7 @@ function openBookingDayDetail(key){
   const bulk=hasAdmin?`<div class="sub" style="margin:8px 0">ADMIN: Có mặt ${adminPresent} · Vắng ${adminAbsent} · Chưa điểm danh ${adminPending}</div><div class="actions"><button type="button" class="btn" onclick='markGroupPresent(${JSON.stringify(adminIds)})'>✓ Điểm danh tất cả ADMIN có mặt</button><button type="button" class="btn secondary" onclick='editBookingGroup(${JSON.stringify(adminIds)})'>Sửa khung giờ ADMIN</button></div>`:'';
   return `<div class="booking-detail-group ${hasPub?'public-booking-group':''} ${hasAdmin?'admin-booking-group':''}"><div class="booking-detail-time">${esc(fmtTimeVN(g.first.startTime))} – ${esc(fmtTimeVN(g.first.endTime))}${vehicle?' · Xe '+esc(vehicle):''} · ${origin}</div><div class="booking-detail-names">${cards}</div>${bulk}</div>`;
  }).join('');
- const noteHtml=notes.map(n=>`<div class="booking-detail-group ${n.type==='exam'?'examtag':n.type==='dayOff'?'dayofftag':'gradtag'}"><b>${esc(n.title|| (n.type==='exam'?'THI SÁT HẠCH':n.type==='dayOff'?'NGÀY NGHỈ':'THI TN'))}</b><div>${esc(n.content||'')}</div><button type="button" class="btn secondary" onclick="editCalendarNote('${n.id}')">Chỉnh sửa</button></div>`).join('');
+ const noteHtml=notes.map(n=>n.type==='courseBlock'?`<div class="booking-detail-group dayofftag"><b>🔒 Chặn đặt lịch · ${esc(n.title||'')}</b><div>Ngày thi sát hạch: ${esc(fmtDateVN(n.content||''))}</div><button type="button" class="btn secondary" onclick="openCourseBlockEditor('${n.id}')">Chỉnh sửa</button></div>`:`<div class="booking-detail-group ${n.type==='exam'?'examtag':n.type==='dayOff'?'dayofftag':'gradtag'}"><b>${esc(n.title|| (n.type==='exam'?'THI SÁT HẠCH':n.type==='dayOff'?'NGÀY NGHỈ':'THI TN'))}</b><div>${esc(n.content||'')}</div><button type="button" class="btn secondary" onclick="editCalendarNote('${n.id}')">Chỉnh sửa</button></div>`).join('');
  document.getElementById('bookingDayDetailContent').innerHTML=(noteHtml+events||'<div class="empty">Ngày này chưa có lịch đặt xe.</div>')+(isDayOff?'':`<button type="button" class="btn" style="width:100%;margin-top:12px" onclick="openAdminQuickBooking(document.getElementById('bookingDayDetailDate').value)">＋ Đặt xe ngày này</button>`);
  openModal('bookingDayDetailModal')
 }
@@ -1594,7 +1601,10 @@ function editBookingGroup(ids){
 function editBooking(id){openBooking(id)}
 let selectedCalendarActionDate='';
 function openDayActions(date){selectedCalendarActionDate=date;document.getElementById('dayActionDateLabel').textContent='Ngày đã chọn: '+fmtDateVN(date);openModal('dayActionModal')}
-function chooseDayAction(type){closeModal('dayActionModal');if(type==='booking')openAdminQuickBooking(selectedCalendarActionDate);else if(type==='dayOff'){openCalendarNoteForDate(selectedCalendarActionDate,'dayOff');document.getElementById('calendarNoteTitle').value='NGÀY NGHỈ';document.getElementById('calendarNoteContent').value='Không nhận đặt xe trong ngày này.'}else openCalendarNoteForDate(selectedCalendarActionDate,type)}
+function chooseDayAction(type){closeModal('dayActionModal');if(type==='booking')openAdminQuickBooking(selectedCalendarActionDate);else if(type==='courseBlock')openCourseBlockEditor('',selectedCalendarActionDate);else if(type==='dayOff'){openCalendarNoteForDate(selectedCalendarActionDate,'dayOff');document.getElementById('calendarNoteTitle').value='NGÀY NGHỈ';document.getElementById('calendarNoteContent').value='Không nhận đặt xe trong ngày này.'}else openCalendarNoteForDate(selectedCalendarActionDate,type)}
+function openCourseBlockEditor(id='',date=''){const n=(DB.calendarNotes||[]).find(x=>String(x.id)===String(id)&&x.type==='courseBlock')||{};document.getElementById('courseBlockId').value=n.id||'';document.getElementById('courseBlockDate').value=n.date||date||selectedCalendarActionDate||dateKeyLocal(new Date());document.getElementById('courseBlockCourse').value=n.title||'';document.getElementById('courseBlockExamDate').value=n.content||'';document.getElementById('courseBlockModalTitle').textContent=n.id?'Sửa chặn đặt lịch theo khóa':'Chặn đặt lịch theo khóa';document.getElementById('deleteCourseBlockBtn').style.display=n.id?'inline-block':'none';openModal('courseBlockModal')}
+function saveCourseBlock(){const id=val('courseBlockId'),date=val('courseBlockDate'),course=val('courseBlockCourse').trim(),examDate=val('courseBlockExamDate');if(!date||!course||!examDate){toast('Vui lòng nhập ngày bị chặn, khóa học và ngày thi sát hạch.');return}adminRunner.withSuccessHandler(data=>{if(data&&data.students)DB=data;closeModal('courseBlockModal');renderAll();toast('Đã lưu chặn đặt lịch cho khóa '+course)}).withFailureHandler(e=>toast(e.message||String(e))).saveCalendarNote({id,date,type:'courseBlock',title:course,content:examDate})}
+function removeCourseBlock(){const id=val('courseBlockId');if(!id||!confirm('Xóa chặn đặt lịch theo khóa này?'))return;adminRunner.withSuccessHandler(data=>{if(data&&data.students)DB=data;closeModal('courseBlockModal');renderAll();toast('Đã xóa chặn đặt lịch')}).withFailureHandler(e=>toast(e.message||String(e))).deleteCalendarNote(id)}
 function openCalendarNoteForDate(date,type){const old=(DB.calendarNotes||[]).find(n=>String(n.date).slice(0,10)===date&&n.type===type);openCalendarNote(old?old.id:'',date,type)}
 function openCalendarNote(id='',date='',type='exam'){const n=(DB.calendarNotes||[]).find(x=>String(x.id)===String(id))||{};document.getElementById('calendarNoteModalTitle').textContent=id?'Sửa nội dung ngày':'Thêm nội dung ngày';document.getElementById('calendarNoteId').value=n.id||'';document.getElementById('calendarNoteType').value=n.type||type;document.getElementById('calendarNoteDate').value=n.date||date||dateKeyLocal(new Date());document.getElementById('calendarNoteTitle').value=n.title||((n.type||type)==='exam'?'THI SÁT HẠCH SH':(n.type||type)==='dayOff'?'NGÀY NGHỈ':'TỐT NGHIỆP TN');document.getElementById('calendarNoteContent').value=n.content||'';document.getElementById('deleteCalendarNoteBtn').style.display=n.id?'inline-block':'none';openModal('calendarNoteModal')}
 let returnToBookingDayDetailAfterNote=false;
@@ -1697,13 +1707,23 @@ function val(id){return document.getElementById(id).value}
 </div></div>
 
 
+<div class="modal-back" id="courseBlockModal" style="z-index:100001"><div class="modal" style="max-width:520px">
+  <div class="modal-head"><h2 id="courseBlockModalTitle">Chặn đặt lịch theo khóa</h2><button type="button" class="close" onclick="closeModal('courseBlockModal')">✕</button></div>
+  <input type="hidden" id="courseBlockId">
+  <div class="field"><label>Ngày ADMIN chặn đặt xe</label><input id="courseBlockDate" type="date" readonly></div>
+  <div class="field"><label>Khóa được ưu tiên dạy *</label><input id="courseBlockCourse" placeholder="Ví dụ: C1-K75 hoặc K75"></div>
+  <div class="field"><label>Ngày thi sát hạch của khóa *</label><input id="courseBlockExamDate" type="date"></div>
+  <p class="sub">Học viên thuộc khóa khác sẽ không thể đặt vào ngày này. ADMIN vẫn có thể chủ động đặt lịch.</p>
+  <div class="actions"><button type="button" class="btn danger" id="deleteCourseBlockBtn" onclick="removeCourseBlock()" style="display:none">Xóa chặn</button><button type="button" class="btn" onclick="saveCourseBlock()">Lưu chặn lịch</button><button type="button" class="btn secondary" onclick="closeModal('courseBlockModal')">Đóng</button></div>
+</div></div>
+
 <div class="modal-back" id="dayActionModal" style="z-index:100000"><div class="modal">
   <div class="modal-head"><h2>Thêm nội dung ngày</h2><button type="button" class="close" onclick="closeModal('dayActionModal')">✕</button></div>
   <p id="dayActionDateLabel" class="sub"></p>
   <div class="actions" style="display:grid;grid-template-columns:1fr;gap:10px">
     <button type="button" class="btn" onclick="chooseDayAction('booking')">＋ Đặt xe dự kiến</button>
     <button type="button" class="btn secondary" onclick="chooseDayAction('exam')">＋ Ngày thi sát hạch SH</button>
-    <button type="button" class="btn secondary" onclick="chooseDayAction('graduation')">＋ Ngày tốt nghiệp TN</button><button type="button" class="btn danger" onclick="chooseDayAction('dayOff')">＋ Thêm ngày nghỉ</button>
+    <button type="button" class="btn secondary" onclick="chooseDayAction('graduation')">＋ Ngày tốt nghiệp TN</button><button type="button" class="btn danger" onclick="chooseDayAction('dayOff')">＋ Thêm ngày nghỉ</button><button type="button" class="btn secondary" onclick="chooseDayAction('courseBlock')">🔒 Chặn đặt lịch theo khóa</button>
   </div>
 </div></div>
 
