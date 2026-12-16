@@ -1091,8 +1091,8 @@ function latestPracticeDate(studentId){
 function changeBookingMonth(n){bookingMonth=new Date(bookingMonth.getFullYear(),bookingMonth.getMonth()+n,1);renderBookings()}
 function goBookingToday(){bookingMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1);renderBookings()}
 function dateKeyLocal(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
-function bookingExamDates(){const a=new Set();(DB.courses||[]).forEach(c=>{if(c.examDate)a.add(String(c.examDate).slice(0,10))});(DB.students||[]).forEach(s=>{if(s.expectedExamDate)a.add(String(s.expectedExamDate).slice(0,10))});(DB.calendarNotes||[]).filter(n=>n.type==='exam').forEach(n=>a.add(String(n.date).slice(0,10)));return a}
-function bookingGraduationDates(){const a=new Set((DB.courses||[]).map(c=>String(c.graduationDate||'').slice(0,10)).filter(Boolean));(DB.calendarNotes||[]).filter(n=>n.type==='graduation').forEach(n=>a.add(String(n.date).slice(0,10)));return a}
+function bookingExamDates(){const a=new Set();(DB.courses||[]).forEach(c=>{const k=dashboardBookingDateKey(c.examDate);if(k)a.add(k)});(DB.students||[]).forEach(s=>{const k=dashboardBookingDateKey(s.expectedExamDate);if(k)a.add(k)});(DB.calendarNotes||[]).filter(n=>n.type==='exam').forEach(n=>{const k=dashboardBookingDateKey(n.date);if(k)a.add(k)});return a}
+function bookingGraduationDates(){const a=new Set((DB.courses||[]).map(c=>dashboardBookingDateKey(c.graduationDate)).filter(Boolean));(DB.calendarNotes||[]).filter(n=>n.type==='graduation').forEach(n=>{const k=dashboardBookingDateKey(n.date);if(k)a.add(k)});return a}
 function bookingStudentIdentity(booking){
  const linked=booking&&booking.studentId;
  if(linked!==undefined && linked!==null && String(linked)!=='')return 'ID:'+String(linked);
@@ -1888,6 +1888,8 @@ function selectPublicDate(date){
  }).join('')||'<div class="empty">Không có khung giờ phù hợp.</div>';
 }
 let publicSuggestTimer=null,publicSuggestSeq=0,selectedPublicStudentName='',selectedPublicStudentCourse='';
+const publicSuggestionCache=new Map();
+function normalizePublicSuggestionText(v){return String(v||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').toLocaleLowerCase('vi').replace(/[^a-z0-9]/g,'')}
 function normalizeCourseInputClient(value){
  const raw=String(value||'').trim().toUpperCase(),m=raw.match(/K\s*[-_\s]?\s*(\d+)/i);
  return m?'K'+m[1]:raw.replace(/[^A-Z0-9]/g,'');
@@ -1918,21 +1920,45 @@ function requestPublicStudentSuggestions(){
  const box=document.getElementById('publicNameSuggestions');
  if(!box)return;
  if(!course || query.length<2){box.style.display='none';box.innerHTML='';return}
- const seq=++publicSuggestSeq;
+ const seq=++publicSuggestSeq,normalized=normalizePublicSuggestionText(query),cacheKey=course+'|'+normalized;
+ const cached=publicSuggestionCache.get(cacheKey);
+ if(cached){
+  const matches=Array.isArray(cached.matches)?cached.matches:[],other=Array.isArray(cached.otherMatches)?cached.otherMatches:[];
+  const list=matches.length?matches:other;
+  renderPublicStudentSuggestions(list,!matches.length,course,seq);return;
+ }
+ // Nếu người dùng gõ thêm ký tự, lọc ngay từ kết quả lần tìm trước thay vì chờ máy chủ.
+ let prefixEntry=null;
+ for(const [key,value] of publicSuggestionCache.entries()){
+  const split=key.indexOf('|'),cachedCourse=key.slice(0,split),cachedQuery=key.slice(split+1);
+  if(cachedCourse===course&&normalized.startsWith(cachedQuery)&&cachedQuery.length>=2&&(!prefixEntry||cachedQuery.length>prefixEntry.query.length)){
+   prefixEntry={query:cachedQuery,value};
+  }
+ }
+ if(prefixEntry){
+  const filter=list=>(list||[]).filter(x=>normalizePublicSuggestionText(x.name).includes(normalized));
+  const matches=filter(prefixEntry.value.matches),other=filter(prefixEntry.value.otherMatches);
+  if(matches.length||other.length){
+   renderPublicStudentSuggestions(matches.length?matches:other,!matches.length,course,seq);
+   // Vẫn gọi máy chủ nền để cập nhật cache đầy đủ nếu kết quả lọc cục bộ không đủ.
+  }
+ }
  box.innerHTML='<div class="sub" style="padding:8px">Đang tìm tên học viên…</div>';box.style.display='block';
  publicSuggestTimer=setTimeout(()=>{
   publicRunner.withSuccessHandler(result=>{
    if(seq!==publicSuggestSeq)return;
-   const matches=result&&Array.isArray(result.matches)?result.matches:[];
-   const other=result&&Array.isArray(result.otherMatches)?result.otherMatches:[];
-   const list=matches.length?matches:other;
+   const safe={matches:result&&Array.isArray(result.matches)?result.matches:[],otherMatches:result&&Array.isArray(result.otherMatches)?result.otherMatches:[]};
+   publicSuggestionCache.set(cacheKey,safe);
+   // Giới hạn cache để không giữ quá nhiều dữ liệu trong phiên.
+   if(publicSuggestionCache.size>80)publicSuggestionCache.delete(publicSuggestionCache.keys().next().value);
+   const matches=safe.matches,other=safe.otherMatches,list=matches.length?matches:other;
    renderPublicStudentSuggestions(list,!matches.length,course,seq);
   }).withFailureHandler(()=>{
    if(seq!==publicSuggestSeq)return;
    box.innerHTML='<div class="sub" style="padding:8px">Tạm thời chưa tải được gợi ý. Vui lòng thử lại sau vài giây.</div>';
    box.style.display='block';
   }).searchPublicStudents(course,query);
- },100);
+ },220);
 }
 function renderPublicStudentSuggestions(list,otherCourses,typedCourse,seq){
  const box=document.getElementById('publicNameSuggestions');
