@@ -1093,6 +1093,29 @@ function goBookingToday(){bookingMonth=new Date(new Date().getFullYear(),new Dat
 function dateKeyLocal(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 function bookingExamDates(){const a=new Set();(DB.courses||[]).forEach(c=>{const k=dashboardBookingDateKey(c.examDate);if(k)a.add(k)});(DB.students||[]).forEach(s=>{const k=dashboardBookingDateKey(s.expectedExamDate);if(k)a.add(k)});(DB.calendarNotes||[]).filter(n=>n.type==='exam').forEach(n=>{const k=dashboardBookingDateKey(n.date);if(k)a.add(k)});return a}
 function bookingGraduationDates(){const a=new Set((DB.courses||[]).map(c=>dashboardBookingDateKey(c.graduationDate)).filter(Boolean));(DB.calendarNotes||[]).filter(n=>n.type==='graduation').forEach(n=>{const k=dashboardBookingDateKey(n.date);if(k)a.add(k)});return a}
+function bookingCoursesForEventDate(date,type,notes){
+ const field=type==='exam'?'examDate':'graduationDate';
+ const found=[];
+ const add=value=>{const s=String(value||'').trim();if(s&&!found.includes(s))found.push(s)};
+ (DB.courses||[]).forEach(c=>{if(dashboardBookingDateKey(c[field])===date)add(c.course||c.name)});
+ if(type==='exam'){
+  (DB.students||[]).forEach(s=>{if(dashboardBookingDateKey(s.expectedExamDate)===date)add(s.course)});
+ }
+ (notes||[]).filter(n=>n.type===type).forEach(n=>{
+  (Array.isArray(n.courses)?n.courses:[]).forEach(add);
+  // Một số ghi chú cũ lưu mã khóa trong tiêu đề/nội dung thay vì mảng courses.
+  const source=[n.title,n.content].filter(Boolean).join(' ');
+  const matches=source.match(/(?:C1|B\\.01)-K[\\w.]+/gi)||[];
+  matches.forEach(add);
+ });
+ return found;
+}
+function bookingEventLabelForDate(date,type,notes){
+ const prefix=type==='exam'?'THI SH':'THI TN';
+ const courses=bookingCoursesForEventDate(date,type,notes);
+ return prefix+(courses.length?' · '+courses.join(' | '):'');
+}
+
 function bookingStudentIdentity(booking){
  const linked=booking&&booking.studentId;
  if(linked!==undefined && linked!==null && String(linked)!=='')return 'ID:'+String(linked);
@@ -1180,8 +1203,9 @@ function renderBookings(){
  document.getElementById('bookingMonthTitle').textContent=bookingMonth.toLocaleDateString('vi-VN',{month:'long',year:'numeric'});
  const heads=['CN','T2','T3','T4','T5','T6','T7'].map(x=>`<div class="booking-day-head">${x}</div>`).join('');let cells='';
  for(let i=0;i<42;i++){
-  const d=new Date(start);d.setDate(start.getDate()+i);const key=dateKeyLocal(d),inMonth=d.getMonth()===m,exam=exams.has(key),grad=grads.has(key),groups=bookingGroupsForDate(key),notes=(DB.calendarNotes||[]).filter(n=>String(n.date).slice(0,10)===key),dayOff=notes.some(n=>n.type==='dayOff');
-  const tags=(dayOff?`<div class="booking-event dayofftag">NGÀY NGHỈ</div>`:'')+(exam?`<div class="booking-event examtag" onclick="event.stopPropagation();openCalendarNoteForDate('${key}','exam')">THI SH</div>`:'')+(grad?`<div class="booking-event gradtag" onclick="event.stopPropagation();openCalendarNoteForDate('${key}','graduation')">THI TN</div>`:'');
+  const d=new Date(start);d.setDate(start.getDate()+i);const key=dateKeyLocal(d),inMonth=d.getMonth()===m,exam=exams.has(key),grad=grads.has(key),groups=bookingGroupsForDate(key),notes=(DB.calendarNotes||[]).filter(n=>dashboardBookingDateKey(n.date)===key),dayOff=notes.some(n=>n.type==='dayOff');
+  const examLabel=bookingEventLabelForDate(key,'exam',notes),gradLabel=bookingEventLabelForDate(key,'graduation',notes);
+  const tags=(dayOff?`<div class="booking-event dayofftag">NGÀY NGHỈ</div>`:'')+(exam?`<div class="booking-event examtag" onclick="event.stopPropagation();openCalendarNoteForDate('${key}','exam')">${esc(examLabel)}</div>`:'')+(grad?`<div class="booking-event gradtag" onclick="event.stopPropagation();openCalendarNoteForDate('${key}','graduation')">${esc(gradLabel)}</div>`:'');
   const extra=notes.filter(n=>!['exam','graduation','dayOff'].includes(n.type)).map(n=>`<div class="booking-event gradtag">${esc(n.title||'Ghi chú')}</div>`).join('');
   const summary=groups.slice(0,3).map(g=>{const hasPub=g.students.some(x=>x.source==='public'),hasAdmin=g.students.some(x=>x.source!=='public');const cls=hasPub&&hasAdmin?'public-booking-tag admin-booking-tag':hasPub?'public-booking-tag':'admin-booking-tag';const origin=hasPub&&hasAdmin?'LINK + ADMIN':hasPub?'LINK':'ADMIN';return `<div class="booking-event booking-slot-mini ${cls}"><b>${esc(fmtTimeVN(g.first.startTime))} · ${g.students.length} HV · ${origin}</b><span>${esc(g.students.slice(0,2).map(x=>x.source==='public'?(adminBookingDisplayName(x)+(x.course?' ('+x.course+')':'')):adminBookingDisplayName(x)).join(', '))}${g.students.length>2?' +'+(g.students.length-2):''}</span></div>`}).join('');
   const total=groups.reduce((n,g)=>n+g.students.length,0),more=groups.length>3?`<div class="booking-more">+${groups.length-3} khung giờ khác</div>`:'';
@@ -1244,7 +1268,7 @@ function renderBookingChangeHistory(){
 function openBookingDayDetail(key){
  const d=new Date(key+'T12:00:00');document.getElementById('bookingDayDetailDate').value=key;
  document.getElementById('bookingDayDetailTitle').textContent='Lịch ngày '+fmtDateVN(key);
- const groups=bookingGroupsForDate(key),notes=(DB.calendarNotes||[]).filter(n=>String(n.date).slice(0,10)===key);
+ const groups=bookingGroupsForDate(key),notes=(DB.calendarNotes||[]).filter(n=>dashboardBookingDateKey(n.date)===key);
  const totalBookings=groups.reduce((n,g)=>n+g.students.length,0),uniqueStudents=uniqueBookingStudentCount(groups.flatMap(g=>g.students)),isDayOff=notes.some(n=>n.type==='dayOff');
  document.getElementById('bookingDayDetailSubtitle').textContent=(isDayOff?'NGÀY NGHỈ · ':'')+uniqueStudents+' HV - '+totalBookings+' lượt đặt · '+groups.length+' nhóm khung giờ';
  const events=groups.map(g=>{
