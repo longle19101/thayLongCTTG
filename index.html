@@ -1901,8 +1901,14 @@ function publicExamNoteHtml(note){
  return `<div class="booking-event public-exam-event ${note.type==='exam'?'examtag':'gradtag'}"><strong>${prefix}</strong>${unique.length?`<span class="public-exam-courses">${esc(unique.join(' · '))}</span>`:''}${details.length?`<span class="public-exam-details">${details.map(esc).join(' · ')}</span>`:''}</div>`;
 }
 
+function publicVisibleBookings(data){
+ const now=new Date();now.setHours(0,0,0,0);
+ const todayKey=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+ return (data&&Array.isArray(data.publicBookings)?data.publicBookings:[]).filter(b=>String(b.date||'').slice(0,10)>=todayKey);
+}
 function renderPublicCalendar(data){
  window.PUBLIC_DATA=data;
+ const visibleBookings=publicVisibleBookings(data);
  const ruleNotice=document.getElementById('publicBookingRuleNotice');
  if(ruleNotice){const cap=Math.max(1,Number(data.capacity)||1);ruleNotice.innerHTML='Mỗi khung giờ nhận tối đa '+cap+' học viên. <span class="public-rule-exam">Ngày thi SH không nhận đặt xe</span>; <span class="public-rule-grad">ngày thi TN chỉ nhận đặt sau 15:00</span>.';}
  document.getElementById('publicMonthTitle').textContent=publicMonth.toLocaleDateString('vi-VN',{month:'long',year:'numeric'});
@@ -1920,9 +1926,9 @@ function renderPublicCalendar(data){
   const priorityNote=notes.find(n=>n.date===k&&n.type==='courseBlock');
   const priorityCourse=priorityNote?String(priorityNote.title||'').trim():'';
   const exam=!!examNote,grad=!!gradNote,dayOff=!!dayOffNote;
-  const count=Object.entries(data.counts||{}).filter(([a])=>a.startsWith(k+'|')).reduce((n,[,v])=>n+v,0);
+  const count=k<todayKey?0:Object.entries(data.counts||{}).filter(([a])=>a.startsWith(k+'|')).reduce((n,[,v])=>n+v,0);
   const note=dayOffNote||examNote||gradNote;
-  const booked=(data.publicBookings||[]).filter(b=>b.date===k);
+  const booked=visibleBookings.filter(b=>String(b.date||'').slice(0,10)===k);
   const bookedHtml=booked.slice(0,3).map(b=>`<div class="booking-event ${b.source==='admin'?'admin-booking-tag':'public-booking-tag'}">${esc(b.studentName)}${b.course?' · '+esc(b.course):''}${b.source==='admin'?' · ADMIN':''}</div>`).join('')+(booked.length>3?`<div class="booking-more">+${booked.length-3} lượt đặt khác</div>`:'');
   const uniqueStudents=new Set(booked.map(b=>String(b.studentName||'').trim().toLocaleLowerCase('vi')+'|'+String(b.course||'').trim().toLocaleUpperCase('vi')).filter(x=>x!=='|')).size;
   const summary=booked.length?`${uniqueStudents} HV · ${booked.length} lượt đặt`:count+' lượt đặt';
@@ -1953,7 +1959,7 @@ function selectPublicDate(date){
  document.getElementById('publicSlots').innerHTML=slots.map(([a,b])=>{
   const count=Number(data.counts?.[date+'|'+a]||0);
   const capacity=Number(data.capacity)===2?2:1;
-  const bookings=(data.publicBookings||[]).filter(x=>x.date===date&&x.startTime===a);
+  const bookings=publicVisibleBookings(data).filter(x=>String(x.date||'').slice(0,10)===date&&x.startTime===a);
   const booking=bookings[0];
   const startMinutes=Number(a.slice(0,2))*60+Number(a.slice(3,5));
   const timePassed=date===todayKey&&startMinutes<=nowMinutes;
