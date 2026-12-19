@@ -238,6 +238,17 @@
           <button class="btn secondary" type="button" onclick="renderTeachingForecast()">↻ Tính lại</button>
         </div>
         <div class="notice" style="margin:10px 0">Mức tối thiểu: 30 phút Sa hình + 30 phút Đường trường/HV. Mức mục tiêu: 1 giờ Sa hình + 30 phút Đường trường/HV. Lượt đặt của khóa khác sẽ chiếm chỗ; lượt đặt của chính khóa đang xem được tính là chỗ đã phân bổ.</div>
+        <div class="notice" style="margin:10px 0;background:#f8fafc">
+          <b>Cách hiểu các con số:</b>
+          <ul style="margin:6px 0 0;padding-left:20px">
+            <li><b>Giờ còn thiếu – tối thiểu:</b> tổng số giờ còn thiếu để mỗi học viên đạt ít nhất 30 phút Sa hình và 30 phút Đường trường.</li>
+            <li><b>Giờ còn thiếu – mục tiêu:</b> tổng số giờ còn thiếu để mỗi học viên đạt 1 giờ Sa hình và 30 phút Đường trường.</li>
+            <li><b>Sức chứa ước tính còn lại:</b> số giờ dạy có thể bố trí cho khóa này theo các chỗ đặt xe còn lại, sau khi trừ lượt đặt của khóa khác. Lượt đặt cùng khóa vẫn được tính là phần chỗ của khóa đó.</li>
+            <li><b>Khung giờ được tính:</b> tổng số chỗ học dự kiến trong các khung giờ còn lại; mỗi chỗ tương ứng một học viên trong một khung 1 giờ. Dòng bên dưới cho biết số chỗ đã đặt bởi khóa khác và bởi chính khóa này.</li>
+            <li><b>Còn … ngày đến TN:</b> đã loại ngày thi SH, ngày nghỉ và ngày tốt nghiệp TN khỏi số ngày đếm lùi.</li>
+          </ul>
+          <div style="margin-top:6px">Đây là dự báo tham khảo theo sức chứa đặt xe, không phải số giờ thực tế chắc chắn sẽ dạy được.</div>
+        </div>
         <div id="teachingForecastContent"></div>
       </div>
       <div class="panel dashboard-alert-panel" id="retakeFollowupPanel"><h2>⚠ HV tái khám sắp đến ngày Sát hạch</h2><div id="retakeFollowupContent"></div></div><div class="panel"><h2>Tiến độ học viên</h2><div class="toolbar" style="margin:10px 0 14px"><input class="search" id="progressNameSearch" placeholder="Tìm nhanh theo tên học viên (có thể gõ không dấu)..." oninput="renderDashboard()"><input class="search" id="progressCourseSearch" placeholder="Lọc nhanh theo khóa, VD: K73 hoặc C1-K73..." oninput="renderDashboard()"></div><div class="table-wrap"><table><thead><tr><th>Học viên</th><th>Khóa</th><th>Hạng</th><th>Trạng thái</th><th>Sa hình</th><th>Đường trường</th><th>Ngày tập gần nhất (đã đặt)</th></tr></thead><tbody id="progressRows"></tbody></table></div></div>
@@ -502,9 +513,14 @@ function teachingDaysUntil(dateStr){
  const today=dateKeyLocal(new Date()),target=String(dateStr).slice(0,10);
  const raw=daysUntil(target);
  if(raw===null||raw<=0)return raw;
- const blocked=new Set([...bookingExamDates(),...(DB.calendarNotes||[]).filter(n=>n.type==='dayOff').map(n=>String(n.date||'').slice(0,10))]);
+ // Ngày thi SH, ngày nghỉ và ngày tốt nghiệp TN đều không có giờ thuê xe.
+ const blocked=new Set([
+  ...bookingExamDates(),
+  ...bookingGraduationDates(),
+  ...(DB.calendarNotes||[]).filter(n=>n.type==='dayOff').map(n=>String(n.date||'').slice(0,10))
+ ]);
  let excluded=0;
- for(const day of blocked){if(day>today&&day<target)excluded++}
+ for(const day of blocked){if(day>today&&day<=target)excluded++}
  return Math.max(0,raw-excluded);
 }
 function renderAll(){renderDashboard();renderStudents();renderSessions();fillSelects();renderHistory();renderBookings();renderSettings();renderCourses();renderArchive()}
@@ -543,8 +559,9 @@ function renderTeachingForecast(){
  const dayOffs=new Set((DB.calendarNotes||[]).filter(n=>n.type==='dayOff').map(n=>String(n.date||'').slice(0,10)));
  const graduations=bookingGraduationDates(),bookings=forecastBookings();
  const activeStudents=(DB.students||[]).filter(s=>!isVirtualStudentRecord_(s)&&String(s.status||'')!=='Đã hoàn thành');
- const courses=(DB.courses||[]).filter(c=>c.graduationDate).sort((a,b)=>String(a.graduationDate).localeCompare(String(b.graduationDate))||String(a.course).localeCompare(String(b.course),'vi',{numeric:true}));
- if(!courses.length){root.innerHTML='<div class="empty">Chưa có khóa học được thiết lập ngày tốt nghiệp để dự báo.</div>';return;}
+ // Chỉ dự báo các khóa chưa qua ngày tốt nghiệp; khóa đã TN không còn cần dự báo tiến độ.
+ const courses=(DB.courses||[]).filter(c=>c.graduationDate&&String(c.graduationDate).slice(0,10)>=today).sort((a,b)=>String(a.graduationDate).localeCompare(String(b.graduationDate))||String(a.course).localeCompare(String(b.course),'vi',{numeric:true}));
+ if(!courses.length){root.innerHTML='<div class="empty">Không có khóa nào cần dự báo: các khóa đã qua ngày tốt nghiệp được tự động ẩn, hoặc chưa có khóa được thiết lập ngày tốt nghiệp.</div>';return;}
  const rows=courses.map(course=>{
   const key=forecastCourseKey(course.course),deadline=String(course.graduationDate||'').slice(0,10);
   const students=activeStudents.filter(s=>forecastCourseKey(courseKeyForStudent(s))===key);
@@ -560,8 +577,10 @@ function renderTeachingForecast(){
   if(deadline>=today){
    const d=new Date(today+'T12:00:00'),end=new Date(deadline+'T12:00:00');
    for(;d<=end;d.setDate(d.getDate()+1)){
-    const date=dateKeyLocal(d);if(exams.has(date)||dayOffs.has(date))continue;
-    let daySlots=FORECAST_SLOTS;if(graduations.has(date))daySlots=daySlots.filter(([a])=>a>='15:00');
+    const date=dateKeyLocal(d);
+    // Không có giờ thuê xe trong ngày thi SH, ngày nghỉ hoặc ngày tốt nghiệp TN.
+    if(exams.has(date)||dayOffs.has(date)||graduations.has(date))continue;
+    const daySlots=FORECAST_SLOTS;
     let hadSlot=false;
     daySlots.forEach(([from])=>{
      const mins=Number(from.slice(0,2))*60+Number(from.slice(3,5));if(date===today&&mins<=nowMinutes)return;
@@ -583,7 +602,7 @@ function renderTeachingForecast(){
  });
  const fmt=n=>fmtHoursVN(n/60);
  root.innerHTML=rows.map(r=>`<div class="card" style="margin:10px 0;border-left:4px solid ${r.cls==='success'?'#15966b':r.cls==='warning'?'#d99018':'#d84c55'}">
-  <div class="toolbar" style="justify-content:space-between"><div><b>${esc(r.course)}</b><div class="sub">${r.students} HV · Tốt nghiệp: ${esc(fmtDateVN(r.deadline))} · Còn ${Math.max(0,daysUntil(r.deadline))} ngày lịch, có ${r.daysCount} ngày/ca có thể dạy</div></div><span class="pill ${r.cls==='success'?'green':r.cls==='warning'?'orange':'red'}">${esc(r.status)}</span></div>
+  <div class="toolbar" style="justify-content:space-between"><div><b>${esc(r.course)}</b><div class="sub">${r.students} HV · Tốt nghiệp: ${esc(fmtDateVN(r.deadline))} · Còn ${Math.max(0,teachingDaysUntil(r.deadline))} ngày đến TN (đã bỏ ngày thi/nghỉ), có ${r.daysCount} ngày có khung giờ dạy</div></div><span class="pill ${r.cls==='success'?'green':r.cls==='warning'?'orange':'red'}">${esc(r.status)}</span></div>
   <div class="grid2" style="margin-top:8px">
    <div><div class="metric-label">Giờ còn thiếu · tối thiểu</div><b>${fmt(r.minNeed)}</b></div>
    <div><div class="metric-label">Giờ còn thiếu · mục tiêu</div><b>${fmt(r.targetNeed)}</b></div>
