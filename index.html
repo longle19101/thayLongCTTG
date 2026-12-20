@@ -725,6 +725,9 @@ function openCourseExamResults(courseName,kind){
 function renderUpcomingExams(){
  const today=dateKeyLocal(new Date()),todayMs=new Date(today+'T00:00:00').getTime(),events=[];
  (DB.courses||[]).forEach(c=>{
+  const saExamDate=String(c.examDate||'').slice(0,10);
+  // Ẩn toàn bộ khóa khỏi mục Lịch thi theo khóa học khi ngày sát hạch Sa hình đã qua.
+  if(saExamDate&&saExamDate<today)return;
   const parts=String(c.course||'').split('-');
   if(parts.length===1&&(DB.courses||[]).some(x=>String(x.course||'').toUpperCase().endsWith('-'+String(c.course||'').toUpperCase())))return;
   const count=parts.length===2?DB.students.filter(s=>!isVirtualStudentRecord_(s)&&String(s.licenseClass||'').trim().toUpperCase()===parts[0]&&String(s.course||'').trim().toUpperCase()===parts[1]).length:DB.students.filter(s=>!isVirtualStudentRecord_(s)&&String(s.course||'').trim().toUpperCase()===String(c.course||'').trim().toUpperCase()).length;
@@ -759,7 +762,7 @@ function openCoursePracticeMissing(courseName,type){
  const missing=coursePracticeMissing_(courseName,type),isSa=type==='saHinh';
  document.getElementById('coursePracticeMissingTitle').textContent=(isSa?'Chưa học Sa hình · ':'Chưa học Đường trường · ')+courseName;
  document.getElementById('coursePracticeMissingSubtitle').textContent=missing.length+' học viên chưa có phiên '+(isSa?'Sa hình':'Đường trường')+' hoàn tất tính đến thời điểm hiện tại.';
- document.getElementById('coursePracticeMissingContent').innerHTML=missing.length?`<div class="table-wrap"><table class="course-result-table"><thead><tr><th>STT</th><th>Học viên</th><th>Khóa</th><th>Trạng thái</th></tr></thead><tbody>${missing.map((s,i)=>`<tr><td>${i+1}</td><td><b>${esc(s.name)}</b></td><td>${esc(courseKeyForStudent(s))}</td><td>${esc(s.status||'Khóa chính')}</td></tr>`).join('')}</tbody></table></div>`:'<div class="course-result-empty">Tất cả học viên trong khóa đã có giờ học hoàn tất tính đến hiện tại.</div>';
+ document.getElementById('coursePracticeMissingContent').innerHTML=missing.length?`<div class="table-wrap"><table class="course-result-table"><thead><tr><th>STT</th><th>Học viên</th><th>Khóa</th><th>Trạng thái</th></tr></thead><tbody>${missing.map((s,i)=>`<tr><td>${i+1}</td><td><b>${esc(courseExamDisplayName_(s))}</b></td><td>${esc(courseKeyForStudent(s))}</td><td>${esc(s.status||'Khóa chính')}</td></tr>`).join('')}</tbody></table></div>`:'<div class="course-result-empty">Tất cả học viên trong khóa đã có giờ học hoàn tất tính đến hiện tại.</div>';
  openModal('coursePracticeMissingModal');
 }
 function normalizeStudentDateKey_(value){
