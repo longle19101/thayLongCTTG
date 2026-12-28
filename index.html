@@ -2100,9 +2100,10 @@ function selectPublicDate(date){
   const closed=exam||pastDate||timePassed||count>=capacity;
   const bookedNames=bookings.map(x=>x.studentName+(isSaDecAddressClient(x.address)?' -SD':'')+(x.course?' · '+x.course:'')+(x.transportMode?' · '+x.transportMode:'')+(x.source==='admin'?' · ADMIN':'')).join(' / ');
   const remaining=Math.max(0,capacity-count);
-  const label=exam?'Ngày thi SH':pastDate?(bookings.length?('Lịch đã đặt: '+bookedNames+' · '+bookings.length+' lượt'): 'Ngày đã qua'):timePassed?'Đã qua giờ đặt':count?((bookedNames?('Đã đặt: '+bookedNames+' · '):'')+'Còn '+remaining+' chỗ'):('Còn '+remaining+' chỗ');
+  const label=exam?'Ngày thi SH':pastDate?(bookings.length?('Lịch đã đặt: '+bookedNames+' · '+bookings.length+' lượt'): 'Ngày đã qua'):timePassed?'Đã qua giờ đặt':count>=capacity?'Đã kín lịch':count?((bookedNames?('Đã đặt: '+bookedNames+' · '):'')+'Còn '+remaining+' chỗ'):('Còn '+remaining+' chỗ');
   const bookingRows=bookings.map(x=>`<div class="public-slot-booking-row">${esc(x.studentName)}${isSaDecAddressClient(x.address)?' -SD':''}${x.course?' · '+esc(x.course):''}${x.transportMode?' · '+esc(x.transportMode):''}</div>`).join('');
-  const slotInfo=bookings.length?`<div class="public-slot-bookings"><div class="sub">Đã đặt:</div>${bookingRows}<div class="sub">Còn ${remaining} chỗ</div></div>`:`<div class="sub">${esc(label)}</div>`;
+  const remainingInfo=remaining>0?`<div class="sub">Còn ${remaining} chỗ</div>`:'';
+  const slotInfo=bookings.length?`<div class="public-slot-bookings"><div class="sub">Đã đặt:</div>${bookingRows}${remainingInfo}</div>`:`<div class="sub">${esc(label)}</div>`;
   return `<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:10px;opacity:${closed?'0.48':'1'}"><div style="min-width:0;flex:1"><b>${a} – ${b}</b>${slotInfo}</div><button class="btn ${closed?'secondary':''}" ${closed?'disabled':''} onclick="openPublicBooking('${date}','${a}','${b}')">${((exam||pastDate||timePassed)?'Không khả dụng':count>=capacity?'Đã kín lịch':'Đặt xe')}</button></div>`;
  }).join('')||'<div class="empty">Không có khung giờ phù hợp.</div>';
 }
