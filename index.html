@@ -2180,7 +2180,7 @@ function requestPublicStudentSuggestions(){
    if(seq!==publicSuggestSeq)return;
    box.innerHTML='<div class="sub" style="padding:8px">Tạm thời chưa tải được gợi ý. Vui lòng thử lại sau vài giây.</div>';
    box.style.display='block';
-  }).searchPublicStudents(course,query);
+  }).searchPublicStudents(course,query.toLocaleLowerCase('vi'));
  },220);
 }
 function renderPublicStudentSuggestions(list,otherCourses,typedCourse,seq){
